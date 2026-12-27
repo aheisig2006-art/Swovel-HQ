@@ -1,0 +1,13 @@
+node_modules
+dist
+functions/lib
+.env.local
+.env.production.local
+functions/.env*
+!functions/.env.example
+!functions/.env.demo-swovel
+*service-account*.json
+.firebase
+*.log
+test-results
+dist-e2e

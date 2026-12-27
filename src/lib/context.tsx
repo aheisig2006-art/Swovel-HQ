@@ -1,0 +1,93 @@
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { onAuthStateChanged, signOut as fbSignOut, type User } from 'firebase/auth'
+import { clearIndexedDbPersistence, collection, terminate } from 'firebase/firestore'
+import { DEFAULT_PREFS, DEFAULT_PURCHASING, DEFAULT_SHOP } from '../../shared/defaults'
+import { businessDate, localDate, startOfWeek } from '../../shared/dates'
+import type { Product, ProductPurchasing, PurchasingSettings, ShopSettings, StaffUser, Supplier, UserPrefs } from '../../shared/types'
+import { auth, db } from './firebase'
+import { call, sync, useDocument, useQuery, watchLeftoverWrites, type WithId } from './data'
+import { forgetDevice } from './push'
+
+export type Access = 'loading' | 'signed-out' | 'none' | 'inactive' | 'offline' | 'ok'
+interface Session { access: Access; user: User | null; me: WithId<StaffUser> | null; retry: () => void }
+const SessionContext = createContext<Session>({ access: 'loading', user: null, me: null, retry: () => {} })
+export const useSession = () => useContext(SessionContext)
+export const useMe = () => useContext(SessionContext).me!
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null | undefined>(undefined)
+  const [claim, setClaim] = useState<Access | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => onAuthStateChanged(auth, (u) => { setUser(u); setClaim(null); if (u) watchLeftoverWrites() }), [])
+  const me = useDocument<StaffUser>(user ? `users/${user.uid}` : null)
+  const missing = !!user && !me.loading && !me.data
+  useEffect(() => {
+    if (!missing) return
+    let live = true
+    setClaim(null)
+    call<{ access: Access }>('claimAccess').then((r) => live && setClaim(r.access === 'ok' ? null : r.access), () => live && setClaim('offline'))
+    return () => { live = false }
+  }, [missing, attempt])
+
+  const access: Access = user === undefined ? 'loading' : !user ? 'signed-out' : me.data ? (me.data.active ? 'ok' : 'inactive') : (claim ?? 'loading')
+  return <SessionContext value={{ access, user: user ?? null, me: me.data, retry: () => setAttempt((n) => n + 1) }}>{children}</SessionContext>
+}
+
+/** Signs out and wipes the offline copy, so a shared phone keeps nothing behind. */
+export async function signOut() {
+  await forgetDevice().catch(() => undefined)
+  await fbSignOut(auth)
+  await terminate(db)
+  await clearIndexedDbPersistence(db).catch(() => undefined)
+  location.replace('/')
+}
+export const hasUnsynced = () => sync.get().pending > 0
+
+/** Re-renders periodically so deadlines, "today" and overdue labels stay honest on a phone left open. */
+export function useNow(everyMs = 30_000) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const tick = () => setNow(Date.now())
+    const t = setInterval(tick, everyMs)
+    document.addEventListener('visibilitychange', tick)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', tick) }
+  }, [everyMs])
+  return now
+}
+
+export type FullProduct = WithId<Product> & { money: ProductPurchasing | null }
+interface Shop {
+  shop: ShopSettings; purchasing: PurchasingSettings; prefs: UserPrefs
+  suppliers: WithId<Supplier>[]; supplierName: (id: string | null) => string
+  products: FullProduct[]; loading: boolean; error: string | null
+  now: number; today: string; tonight: string; weekStart: string
+}
+const ShopContext = createContext<Shop | null>(null)
+export const useShop = () => useContext(ShopContext)!
+
+export function ShopProvider({ children }: { children: ReactNode }) {
+  const me = useMe()
+  const buys = me.role !== 'closer'
+  const now = useNow()
+  const shopDoc = useDocument<ShopSettings>('settings/shop')
+  const buyDoc = useDocument<PurchasingSettings>(buys ? 'settings/purchasing' : null)
+  const prefsDoc = useDocument<UserPrefs>(`userPrefs/${me.id}`)
+  const sup = useQuery<Supplier>(buys ? 'suppliers' : null, () => collection(db, 'suppliers'))
+  const prod = useQuery<Product>(buys ? 'products' : null, () => collection(db, 'products'))
+  const money = useQuery<ProductPurchasing>(buys ? 'productPurchasing' : null, () => collection(db, 'productPurchasing'))
+
+  const suppliers = useMemo(() => [...sup.data].sort((a, b) => a.sortOrder - b.sortOrder), [sup.data])
+  const products = useMemo(() => {
+    const m = new Map(money.data.map((x) => [x.id, x]))
+    return prod.data.map((p) => ({ ...p, money: m.get(p.id) ?? null })).sort((a, b) => a.countOrder - b.countOrder || a.name.localeCompare(b.name))
+  }, [prod.data, money.data])
+  const shop = { ...DEFAULT_SHOP, ...shopDoc.data }, purchasing = { ...DEFAULT_PURCHASING, ...buyDoc.data }
+  const today = localDate(now, shop.timezone)
+  const value: Shop = {
+    shop, purchasing, prefs: { ...DEFAULT_PREFS, ...prefsDoc.data }, suppliers, products, now, today,
+    supplierName: (id) => suppliers.find((s) => s.id === id)?.name ?? 'Other',
+    loading: shopDoc.loading || buyDoc.loading || sup.loading || prod.loading, error: shopDoc.error || sup.error || prod.error,
+    tonight: businessDate(now, shop.timezone, shop.dayRolloverHour), weekStart: startOfWeek(today, purchasing.weekStartsOn),
+  }
+  return <ShopContext value={value}>{children}</ShopContext>
+}

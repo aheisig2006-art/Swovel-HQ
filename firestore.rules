@@ -1,0 +1,138 @@
+rules_version = '2';
+// Everything is denied unless listed. Privileged changes (roles, stock, statuses, PO numbers,
+// sign-offs, notifications) are written only by Cloud Functions, which bypass these rules
+// after doing their own checks. See docs/PERMISSIONS.md.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function staff() { return request.auth != null && exists(/databases/$(db)/documents/users/$(request.auth.uid)) && me().active == true; }
+    function manager() { return staff() && me().role == 'manager'; }
+    function purchasing() { return staff() && me().role in ['manager', 'supervisor']; }
+    function onlyChanges(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
+    function shortText(v, max) { return v is string && v.size() <= max; }
+
+    match /users/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || manager());
+      allow list: if manager();
+      match /devices/{id} {
+        allow read, delete: if staff() && request.auth.uid == uid;
+        allow create, update: if staff() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['label', 'updatedAt']) && shortText(request.resource.data.label, 200);
+      }
+    }
+    match /userPrefs/{uid} {
+      allow read, create, update: if staff() && request.auth.uid == uid;
+    }
+    match /invites/{email} { allow read: if manager(); }
+
+    match /settings/shop { allow get: if staff(); allow create, update: if manager(); }
+    match /settings/purchasing { allow get: if purchasing(); allow create, update: if manager(); }
+    match /settings/ownership { allow get: if manager(); }
+
+    // Supplier contacts and ordering details are not for closers.
+    match /suppliers/{id} {
+      allow read: if purchasing();
+      allow create, update: if manager();
+    }
+
+    // Products hold no prices. Quantities and count stamps change only through Cloud Functions.
+    match /products/{id} {
+      function stockFields() { return ['qty', 'lastCountedAt', 'lastCountedByName', 'qtyChangedAt', 'lastChangeType']; }
+      allow read: if staff();
+      allow create: if manager() && request.resource.data.qty == null && request.resource.data.lastCountedAt == null && !('priceE4' in request.resource.data);
+      allow update: if manager() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(stockFields()) && !('priceE4' in request.resource.data);
+    }
+    match /productPurchasing/{id} {
+      allow read: if purchasing();
+      allow create, update: if manager();
+    }
+    match /stockMovements/{id} { allow read: if purchasing(); }
+
+    match /counts/{id} {
+      allow read: if purchasing();
+      allow create: if purchasing() && request.resource.data.startedBy == request.auth.uid
+        && request.resource.data.status == 'open' && request.resource.data.startedAt == request.time;
+      allow update: if purchasing() && resource.data.status == 'open'
+        && (onlyChanges(['entries']) || (onlyChanges(['status']) && request.resource.data.status == 'discarded'));
+    }
+
+    match /lowStockReports/{id} {
+      allow read: if purchasing() || (staff() && resource.data.byUid == request.auth.uid);
+      allow create: if staff()
+        && request.resource.data.keys().hasOnly(['productId', 'productName', 'supplierId', 'level', 'estimate', 'notes', 'byUid', 'byName', 'createdAt', 'status'])
+        && request.resource.data.byUid == request.auth.uid && request.resource.data.byName == me().name
+        && request.resource.data.createdAt == request.time && request.resource.data.status == 'open'
+        && request.resource.data.level in ['low', 'out']
+        && shortText(request.resource.data.productName, 120) && request.resource.data.productName.size() > 0
+        && shortText(request.resource.data.notes, 1000) && shortText(request.resource.data.estimate, 60);
+      allow update: if manager() && onlyChanges(['status', 'handledByName', 'handledAt', 'taskId']);
+    }
+
+    match /weeks/{week} {
+      allow read: if purchasing();
+      // Lines lock once the worksheet is with accounting; a manager must reopen it first.
+      allow update: if manager() && resource.data.status in ['draft', 'ready', 'shared'] && onlyChanges(['lines', 'notes', 'updatedAt']);
+      match /revisions/{n} { allow read: if purchasing(); }
+    }
+    match /orders/{id} {
+      allow read: if purchasing();
+      allow update: if manager() && (
+        onlyChanges(['notes'])
+        || (resource.data.status == 'open' && onlyChanges(['lines', 'linesFrom', 'notes', 'orderDate', 'deadline', 'poRequired'])));
+    }
+    match /deliveries/{id} { allow read: if purchasing(); }
+    match /audit/{id} { allow read: if manager() || (purchasing() && resource.data.scope == 'purchasing'); }
+
+    // Private to the owner, plus anyone they explicitly shared with.
+    match /tasks/{id} {
+      function own(d) { return d.ownerUid == request.auth.uid; }
+      allow read: if manager() && (own(resource.data) || request.auth.uid in resource.data.sharedWith);
+      allow create: if manager() && own(request.resource.data);
+      allow update: if manager() && request.resource.data.ownerUid == resource.data.ownerUid
+        && (own(resource.data) || (request.auth.uid in resource.data.sharedWith && onlyChanges(['status', 'completedAt', 'due', 'reminderSent', 'remindAt'])));
+      allow delete: if manager() && own(resource.data);
+    }
+
+    match /closingTemplates/{id} { allow read, create, update: if manager(); }
+    match /closingDays/{date} { allow read: if staff(); }
+    match /closings/{date} {
+      function mine() { return staff() && resource.data.closerUid == request.auth.uid; }
+      allow read: if manager() || mine();
+      allow update: if (mine() && resource.data.status == 'in_progress' && onlyChanges(['closingNotes']) && shortText(request.resource.data.closingNotes, 5000))
+        || (manager() && onlyChanges(['notesHandled']));
+      match /progress/{item} {
+        function closing() { return get(/databases/$(db)/documents/closings/$(date)).data; }
+        allow read: if manager() || (staff() && closing().closerUid == request.auth.uid);
+        allow create, update: if staff() && closing().closerUid == request.auth.uid && closing().status == 'in_progress'
+          && item in closing().items
+          && request.resource.data.keys().hasOnly(['state', 'note', 'at', 'deviceAt', 'byUid'])
+          && request.resource.data.byUid == request.auth.uid && request.resource.data.at == request.time
+          && request.resource.data.state in ['todo', 'done', 'unable'] && shortText(request.resource.data.note, 1000)
+          && (request.resource.data.state != 'unable' || request.resource.data.note.size() > 0);
+      }
+    }
+
+    // An employee-specific note is visible to its manager and that employee only.
+    match /instructions/{id} {
+      allow read: if manager() || (staff() && (resource.data.audience == 'all' || resource.data.targetUid == request.auth.uid));
+      allow create, update: if manager();
+    }
+    match /instructionAcks/{id} {
+      allow read: if manager() || (staff() && resource.data.uid == request.auth.uid);
+      allow create: if staff() && request.resource.data.keys().hasOnly(['instructionId', 'uid', 'name', 'date', 'ackedAt'])
+        && request.resource.data.uid == request.auth.uid && request.resource.data.name == me().name
+        && request.resource.data.ackedAt == request.time
+        && id == request.resource.data.instructionId + '_' + request.auth.uid + '_' + request.resource.data.date
+        && (get(/databases/$(db)/documents/instructions/$(request.resource.data.instructionId)).data.audience == 'all'
+          || get(/databases/$(db)/documents/instructions/$(request.resource.data.instructionId)).data.targetUid == request.auth.uid);
+    }
+
+    match /trainingTemplates/{id} { allow read, create, update: if manager(); }
+    match /trainingRecords/{id} { allow read, create, update: if manager(); }
+
+    match /notifications/{id} {
+      allow read: if staff() && resource.data.uid == request.auth.uid;
+      allow update: if staff() && resource.data.uid == request.auth.uid && onlyChanges(['readAt']);
+    }
+  }
+}

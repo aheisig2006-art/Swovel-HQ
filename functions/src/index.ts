@@ -1,0 +1,59 @@
+import { defineString } from 'firebase-functions/params'
+import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/firestore'
+import { HttpsError, onCall } from 'firebase-functions/https'
+import { onSchedule } from 'firebase-functions/scheduler'
+import { logger } from 'firebase-functions'
+import type { Instruction, LowStockReport, Supplier } from '../../shared/types'
+import { closingActions } from './closing'
+import { action, notify, requireStaff, uidsWithRole, type Action } from './core'
+import { demoActions } from './demo'
+import { claimAccess, peopleActions } from './people'
+import { purchasingActions, supplierChanged } from './purchasing'
+import { stockActions } from './stock'
+import { runTick } from './tick'
+import { z } from 'zod'
+
+const REGION = 'us-west1'
+const bootstrapEmail = defineString('BOOTSTRAP_MANAGER_EMAIL', { default: '' })
+
+export const actions: Record<string, Action> = {
+  ...peopleActions, ...stockActions, ...purchasingActions, ...closingActions, ...demoActions,
+  sendTestNotification: action(['manager', 'supervisor', 'closer'], z.object({}), async (actor) => {
+    await notify([actor.uid], { key: `test:${Date.now()}`, category: 'test', title: 'Test notification', body: 'If you can see this, notifications reach you here.', link: '/notifications' })
+  }),
+}
+
+/** Single entry point for privileged changes. One function stays warm, so the closer rarely waits on a cold start. */
+export const api = onCall({ region: REGION, maxInstances: 5 }, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Please sign in again.')
+  const { action: name, payload } = (req.data ?? {}) as { action?: string; payload?: unknown }
+  try {
+    if (name === 'claimAccess') {
+      const t = req.auth.token
+      if (t.firebase?.sign_in_provider !== 'google.com') return { access: 'none' }
+      return await claimAccess({ uid: req.auth.uid, email: t.email, emailVerified: !!t.email_verified, name: t.name as string | undefined }, bootstrapEmail.value())
+    }
+    const a = name && Object.hasOwn(actions, name) ? actions[name] : null
+    if (!a) throw new HttpsError('invalid-argument', 'Unknown request.')
+    return (await a.run(await requireStaff(req.auth.uid, a.roles), payload)) ?? {}
+  } catch (e) {
+    if (e instanceof HttpsError) throw e
+    logger.error('Action failed', { name, error: e })
+    throw new HttpsError('internal', 'Something went wrong. Nothing was changed. Please try again.')
+  }
+})
+
+export const tick = onSchedule({ region: REGION, schedule: '*/5 * * * *', timeZone: 'America/Los_Angeles', maxInstances: 1 }, async () => { await runTick(Date.now()) })
+
+export const reportCreated = onDocumentCreated({ region: REGION, document: 'lowStockReports/{id}', maxInstances: 2 }, async (event) => {
+  const r = event.data?.data() as LowStockReport | undefined
+  if (!r) return
+  await notify((await uidsWithRole(['manager'])).filter((u) => u !== r.byUid), { key: `report:${event.params.id}`, category: 'lowstock', link: '/inventory/reports', title: `${r.productName}: ${r.level === 'out' ? 'out of stock' : 'running low'}`, body: `Reported by ${r.byName}${r.notes ? `. ${r.notes.slice(0, 200)}` : ''}` })
+})
+export const instructionCreated = onDocumentCreated({ region: REGION, document: 'instructions/{id}', maxInstances: 2 }, async (event) => {
+  const i = event.data?.data() as Instruction | undefined
+  if (i?.audience === 'user' && i.targetUid) await notify([i.targetUid], { key: `instruction:${event.params.id}`, category: 'instruction', link: '/', title: 'New note from your manager', body: 'Open Swovel HQ to read it.' })
+})
+export const supplierWritten = onDocumentWritten({ region: REGION, document: 'suppliers/{id}', maxInstances: 2 }, async (event) => {
+  await supplierChanged(event.params.id, event.data?.before.data() as Supplier | undefined, event.data?.after.data() as Supplier | undefined)
+})

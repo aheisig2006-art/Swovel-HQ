@@ -1,0 +1,14 @@
+{
+  "indexes": [
+    { "collectionGroup": "notifications", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "uid", "order": "ASCENDING" }, { "fieldPath": "createdAt", "order": "DESCENDING" }] },
+    { "collectionGroup": "tasks", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "ownerUid", "order": "ASCENDING" }, { "fieldPath": "completedAt", "order": "DESCENDING" }] },
+    { "collectionGroup": "tasks", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "reminderSent", "order": "ASCENDING" }, { "fieldPath": "remindAt", "order": "ASCENDING" }] },
+    { "collectionGroup": "stockMovements", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "productId", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" }] },
+    { "collectionGroup": "stockMovements", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "supplierId", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" }] },
+    { "collectionGroup": "orders", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "supplierId", "order": "ASCENDING" }, { "fieldPath": "weekStart", "order": "DESCENDING" }] },
+    { "collectionGroup": "audit", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "scope", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" }] },
+    { "collectionGroup": "audit", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "scope", "order": "ASCENDING" }, { "fieldPath": "orderId", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" }] },
+    { "collectionGroup": "audit", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "scope", "order": "ASCENDING" }, { "fieldPath": "weekStart", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" }] }
+  ],
+  "fieldOverrides": []
+}

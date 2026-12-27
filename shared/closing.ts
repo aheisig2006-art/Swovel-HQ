@@ -1,0 +1,58 @@
+import type { ChecklistTemplate, ClosingItem, Instruction, InstructionAck, ItemProgress, ShopSettings } from './types'
+import { addDays, weekday, zonedToMs } from './dates'
+
+export function isClosedDay(date: string, s: ShopSettings): boolean {
+  const ex = s.closures[date]
+  if (ex) return ex.type === 'closed'
+  return s.hoursConfirmed && !!s.hours[weekday(date)]?.closed
+}
+/** When the checklist for `date` counts as missing, or null if we should never alert. */
+export function closingDeadlineMs(date: string, s: ShopSettings): number | null {
+  if (!s.hoursConfirmed || isClosedDay(date, s)) return null
+  const close = s.closures[date]?.close || s.hours[weekday(date)]?.close
+  if (!close) return null
+  const day = +close.slice(0, 2) < s.dayRolloverHour ? addDays(date, 1) : date
+  return zonedToMs(day, close, s.timezone) + s.closingGraceMinutes * 60_000
+}
+
+export function itemsForDate(t: ChecklistTemplate, date: string): Record<string, ClosingItem> {
+  const day = weekday(date)
+  const out: Record<string, ClosingItem> = {}
+  let sort = 0
+  for (const c of t.categories)
+    for (const i of t.items)
+      if (i.categoryId === c.id && i.active && (!i.days.length || i.days.includes(day)))
+        out[i.id] = { title: i.title, category: c.name, instructions: i.instructions, sort: sort++ }
+  return out
+}
+
+export function closingSummary(items: Record<string, ClosingItem>, progress: Record<string, Pick<ItemProgress, 'state' | 'note'> | undefined>) {
+  const ids = Object.keys(items)
+  let done = 0, unable = 0
+  const remaining: string[] = []
+  for (const id of ids) {
+    const p = progress[id]
+    if (p?.state === 'done') done++
+    else if (p?.state === 'unable' && p.note.trim()) unable++
+    else remaining.push(id)
+  }
+  return { total: ids.length, done, unable, remaining, percent: ids.length ? Math.round(((done + unable) / ids.length) * 100) : 0 }
+}
+
+/** Which instructions this person should see on this business date. */
+export function visibleInstructions<T extends Instruction & { id: string }>(all: T[], acks: InstructionAck[], uid: string, date: string): (T & { acked: boolean })[] {
+  const day = weekday(date)
+  const out: (T & { acked: boolean })[] = []
+  for (const i of all) {
+    if (!i.active || (i.audience === 'user' && i.targetUid !== uid)) continue
+    const mine = acks.filter((a) => a.instructionId === i.id && a.uid === uid)
+    const ackedTonight = mine.some((a) => a.date === date)
+    if (i.mode === 'once' && i.date !== date) continue
+    if (i.mode === 'until_date' && (!i.date || date > i.date)) continue
+    if (i.mode === 'recurring' && !i.weekdays.includes(day)) continue
+    if (i.mode === 'until_ack' && mine.length && !ackedTonight) continue
+    // Standing notes need one "Got it"; recurring ones ask again each night they appear.
+    out.push({ ...i, acked: i.mode === 'recurring' || i.mode === 'once' ? ackedTonight : mine.length > 0 })
+  }
+  return out.sort((a, b) => Number(a.acked) - Number(b.acked))
+}

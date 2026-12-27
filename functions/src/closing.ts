@@ -1,0 +1,70 @@
+import { z } from 'zod'
+import { closingSummary, isClosedDay, itemsForDate, visibleInstructions } from '../../shared/closing'
+import { businessDate, formatDate } from '../../shared/dates'
+import type { ChecklistTemplate, Closing, ClosingDay, Instruction, InstructionAck, ItemProgress, StaffUser } from '../../shared/types'
+import { action, audit, db, fail, notify, now, shopSettings, uidsWithRole } from './core'
+
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+
+export const closingActions = {
+  /** Claims tonight for the caller. One document per business date makes a second claim impossible. */
+  startClosing: action(['closer', 'manager'], z.object({}), async (actor) => {
+    const shop = await shopSettings()
+    const today = businessDate(Date.now(), shop.timezone, shop.dayRolloverHour)
+    if (isClosedDay(today, shop)) throw fail('The shop is marked closed today, so there is no checklist.')
+    return db.runTransaction(async (tx) => {
+      const dayRef = db.doc(`closingDays/${today}`)
+      const [day, tpl] = await tx.getAll(dayRef, db.doc('closingTemplates/main'))
+      if (day.exists) {
+        const d = day.data() as ClosingDay
+        if (d.closerUid === actor.uid) return { date: today }
+        throw fail(`${d.closerName} already started tonight's close. Ask your manager if that needs to change.`)
+      }
+      const t = tpl.data() as ChecklistTemplate | undefined
+      const items = t ? itemsForDate(t, today) : {}
+      if (!t || !Object.keys(items).length) throw fail('The closing checklist has not been set up yet. Please tell your manager.')
+      tx.create(dayRef, { date: today, closerUid: actor.uid, closerName: actor.name, status: 'in_progress' })
+      tx.create(db.doc(`closings/${today}`), { date: today, closerUid: actor.uid, closerName: actor.name, closerEmail: actor.email, status: 'in_progress', templateVersion: t.version, sampleTemplate: t.demo, items, startedAt: now(), closingNotes: '', notesHandled: false })
+      return { date: today }
+    })
+  }),
+
+  submitClosing: action(['closer', 'manager', 'supervisor'], z.object({ date }), async (actor, input) => {
+    const ref = db.doc(`closings/${input.date}`)
+    const [instructionSnap, ackSnap] = await Promise.all([db.collection('instructions').where('active', '==', true).get(), db.collection('instructionAcks').where('uid', '==', actor.uid).get()])
+    const result = await db.runTransaction(async (tx) => {
+      const closing = (await tx.get(ref)).data() as Closing | undefined
+      if (!closing || closing.closerUid !== actor.uid) throw fail('This checklist belongs to someone else.', 'permission-denied')
+      if (closing.status === 'submitted') return null // Safe to retry.
+      const progress = Object.fromEntries((await tx.get(ref.collection('progress'))).docs.map((d) => [d.id, d.data() as ItemProgress]))
+      const s = closingSummary(closing.items, progress)
+      if (s.remaining.length) throw fail(`${s.remaining.length} item${s.remaining.length === 1 ? ' is' : 's are'} not finished yet. Check each one off or mark it "Unable to complete".`)
+      const acks = ackSnap.docs.map((d) => d.data() as InstructionAck)
+      const instructions = visibleInstructions(instructionSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Instruction) })), acks, actor.uid, input.date)
+        .map((i) => ({ id: i.id, text: i.text, ackedAt: acks.filter((a) => a.instructionId === i.id).sort((a, b) => b.ackedAt.toMillis() - a.ackedAt.toMillis())[0]?.ackedAt ?? null }))
+      tx.update(ref, { status: 'submitted', submittedAt: now(), progress, doneCount: s.done, unableCount: s.unable, totalCount: s.total, instructions, notesHandled: !closing.closingNotes.trim() && !s.unable })
+      tx.update(db.doc(`closingDays/${input.date}`), { status: 'submitted' })
+      return { ...s, notes: closing.closingNotes.trim() }
+    })
+    if (result) await notify(await uidsWithRole(['manager']), {
+      key: `closing:${input.date}`, category: 'closing', link: `/operations/closing/${input.date}`,
+      title: `${actor.name} finished closing`,
+      body: [`${formatDate(input.date)}: ${result.done} of ${result.total} done`, result.unable && `${result.unable} could not be completed`, result.notes && `Notes: ${result.notes.slice(0, 200)}`].filter(Boolean).join('. '),
+    })
+    return {}
+  }),
+
+  reassignClosing: action(['manager'], z.object({ date, uid: z.string().min(1) }), async (actor, input) => {
+    await db.runTransaction(async (tx) => {
+      const ref = db.doc(`closings/${input.date}`)
+      const [snap, user] = await tx.getAll(ref, db.doc(`users/${input.uid}`))
+      const c = snap.data() as Closing | undefined, u = user.data() as StaffUser | undefined
+      if (!c || c.status !== 'in_progress') throw fail('Only a checklist in progress can be reassigned.')
+      if (!u?.active) throw fail('Choose an active employee.')
+      if (c.closerUid === input.uid) return
+      tx.update(ref, { closerUid: input.uid, closerName: u.name, closerEmail: u.email, reassignments: [...(c.reassignments ?? []), { from: c.closerName, to: u.name, at: Date.now(), by: actor.name }] })
+      tx.update(db.doc(`closingDays/${input.date}`), { closerUid: input.uid, closerName: u.name })
+      audit(tx, actor, { scope: 'closing', type: 'reassign', date: input.date, summary: `Closing for ${input.date} moved from ${c.closerName} to ${u.name}` })
+    })
+  }),
+}
