@@ -41,7 +41,7 @@ export function PdfButtons({ week, revision, big }: { week: Week; revision?: Wee
   const canShare = !!navigator.canShare?.({ files: [new File([''], 'x.pdf', { type: 'application/pdf' })] })
   return (
     <div className="flex flex-wrap gap-3">
-      <Button variant={big ? 'primary' : 'outline'} icon={Download} busy={busy} big={big} className="flex-1" onClick={() => void run(async () => { const f = await file(); download(f.name, f, f.type) }, 'PDF downloaded')}>{big ? 'Download accounting PDF' : 'Download PDF'}</Button>
+      <Button variant={big ? 'primary' : 'outline'} icon={Download} busy={busy} big={big} className={big ? 'basis-full' : 'flex-1'} onClick={() => void run(async () => { const f = await file(); download(f.name, f, f.type) }, 'PDF downloaded')}>{big ? 'Download accounting PDF' : 'Download PDF'}</Button>
       <Button icon={Printer} className="flex-1" onClick={print}>Print</Button>
       {canShare && <Button icon={Share2} className="flex-1" onClick={() => void run(async () => { try { await navigator.share({ files: [await file()], title: 'Weekly purchasing worksheet' }) } catch (e) { if ((e as Error).name !== 'AbortError') throw new Error('Sharing did not work. Download the PDF instead.') } })}>Share</Button>}
     </div>

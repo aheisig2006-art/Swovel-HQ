@@ -1,0 +1,25 @@
+# Permissions
+
+Enforced twice: `firestore.rules` for direct reads and writes, and a role check on every action in `functions/src`. Hidden buttons are a convenience, not the protection. Tests: `tests/emulator/`.
+
+| | Manager | Supervisor | Closer |
+|---|---|---|---|
+| Product names and quantities | Yes | Yes | Read (needed for low-stock reports) |
+| Prices, suppliers, worksheets, orders, PO numbers | Yes | Read | No |
+| Enter PO numbers | Yes | Yes | No |
+| Move worksheet status | Yes | Some steps | No |
+| Submit an inventory count | Yes | Yes | No |
+| Adjust stock, place or receive orders | Yes | No | No |
+| Report low stock | Yes | Yes | Yes |
+| Resolve low-stock reports | Yes | No | No |
+| Closing checklist | All nights | Only if assigned | Own nights |
+| Notes for closers | All | Shop-wide, or addressed to them | Shop-wide, or addressed to them |
+| Training, employees, settings, export | Yes | No | No |
+| Tasks | Own, or shared with them | No | No |
+
+- Signing in with Google grants nothing. Access needs an active staff record, created only by the server from an invitation or the one-time bootstrap email, and only for a verified Google email.
+- Deactivating someone cuts off access immediately. Their history stays.
+- No client, including a manager's, can write roles, stock quantities, order or worksheet statuses, PO numbers, sign-offs, deliveries, the change log or notifications.
+- Rules cannot hide single fields, so prices live in `productPurchasing`, apart from `products`.
+- **One limit to know:** a product's *notes* are stored with the product, which closers can read. Do not put prices there.
+- Anyone with owner access to the Firebase project can see everything, including private tasks.

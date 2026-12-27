@@ -125,7 +125,7 @@ await step('closer finishes the night, partly offline', async () => {
   await clo.getByText('clean the knock box').waitFor(); await button(clo, 'Got It').click(); await look(clo, '30-closer-start')
   await button(clo, "Start tonight's close").click(); await clo.getByText('0 of 7 done').waitFor(); await look(clo, '31-checklist')
   await clo.getByText('Sample: Empty the knock box').click(); await clo.getByText('1 of 7 done').waitFor()
-  await clo.context().setOffline(true); await clo.getByText('Sample: Wipe tables').click(); await clo.getByText('2 of 7 done').waitFor(); await clo.getByText('Offline. Changes will sync later').waitFor(); await look(clo, '32-offline')
+  await clo.context().setOffline(true); await clo.getByText('Sample: Wipe tables').click(); await clo.getByText('2 of 7 done').waitFor(); await clo.getByText('Offline, will sync').waitFor(); await look(clo, '32-offline')
   await button(clo, 'Sign Off and Complete Close').click(); await clo.getByText('Not quite finished').waitFor(); await button(clo, 'Back to the checklist').click()
   await clo.context().setOffline(false); await clo.getByText('Offline').waitFor({ state: 'hidden' }); await clo.waitForTimeout(1500); await clo.reload(); await clo.getByText('2 of 7 done').waitFor()
   await clo.getByLabel('More options for Sample: Sweep the floor').click(); await clo.getByLabel(/reason it could not/).fill('Broom is missing'); await look(clo, '33-unable'); await button(clo, 'Unable to complete').click()

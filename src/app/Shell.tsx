@@ -25,7 +25,7 @@ export function SyncBadge() {
   const [slow, setSlow] = useState(false)
   // Healthy saves finish in a blink; only mention the ones that are actually waiting.
   useEffect(() => { if (!s.pending) return setSlow(false); const t = setTimeout(() => setSlow(true), 1500); return () => clearTimeout(t) }, [s.pending > 0])
-  const text = !s.online ? (s.pending ? 'Offline. Changes will sync later' : 'Offline') : s.pending && slow ? 'Syncing…' : null
+  const text = !s.online ? (s.pending ? 'Offline, will sync' : 'Offline') : s.pending && slow ? 'Syncing…' : null
   return <span role="status" className="text-xs">{text && <span className={cx('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1', s.online ? 'border-accent/40 text-accent' : 'border-warn/50 text-warn')}>{s.online ? <RefreshCw size={13} className="animate-spin" aria-hidden /> : <CloudOff size={13} aria-hidden />}{text}</span>}</span>
 }
 
