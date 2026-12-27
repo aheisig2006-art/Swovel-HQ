@@ -61,9 +61,11 @@ export function CountMode() {
   const isDone = (p: FullProduct) => { const e = c.entries[p.id]; return !!e && (e.skipped || e.qty != null) }
   const counted = items.filter((p) => c.entries[p.id]?.qty != null && !c.entries[p.id].skipped).length
   const skipped = items.filter((p) => c.entries[p.id]?.skipped).length, left = items.length - counted - skipped
-  // Resume at the first untouched product.
-  const firstOpen = items.findIndex((p) => !isDone(p))
-  const i = Math.min(index ?? (firstOpen < 0 ? 0 : firstOpen), items.length - 1)
+  // Resume at the first untouched product, then hold that position. Recomputing it on
+  // every edit would move to the next product while someone is still typing a number.
+  const resumeAt = Math.max(0, items.findIndex((p) => !isDone(p)))
+  if (index === null) setIndex(resumeAt)
+  const i = Math.min(index ?? resumeAt, items.length - 1)
   const p = items[i], entry = c.entries[p.id]
   const write = (e: Partial<CountEntry> | null) => save(updateDoc(doc(db, 'counts', id), { [`entries.${p.id}`]: e ? { qty: null, skipped: false, at: Date.now(), base: p.qty, ...e } : deleteField() }), 'That number was not saved. This count may already be finished.')
   const go = (n: number) => (n >= items.length ? setReview(true) : setIndex(Math.max(0, n)))

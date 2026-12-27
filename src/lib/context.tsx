@@ -18,7 +18,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [claim, setClaim] = useState<Access | null>(null)
   const [attempt, setAttempt] = useState(0)
-  useEffect(() => onAuthStateChanged(auth, (u) => { setUser(u); setClaim(null); if (u) watchLeftoverWrites() }), [])
+  useEffect(() => onAuthStateChanged(auth, (u) => { setUser(u); setClaim(null); if (u) watchLeftoverWrites(); else if (localStorage.getItem(WIPE)) void wipeOfflineCopy() }), [])
   const me = useDocument<StaffUser>(user ? `users/${user.uid}` : null)
   const missing = !!user && !me.loading && !me.data
   useEffect(() => {
@@ -33,12 +33,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   return <SessionContext value={{ access, user: user ?? null, me: me.data, retry: () => setAttempt((n) => n + 1) }}>{children}</SessionContext>
 }
 
+const WIPE = 'swovel-wipe'
+/** Only after a deliberate sign-out: if a session merely expires, unsynced work must survive to sync later. */
+const wipeOfflineCopy = () => clearIndexedDbPersistence(db).then(() => localStorage.removeItem(WIPE), () => undefined)
 /** Signs out and wipes the offline copy, so a shared phone keeps nothing behind. */
 export async function signOut() {
   await forgetDevice().catch(() => undefined)
   await fbSignOut(auth)
+  // Another open tab can block the wipe. The flag makes the next signed-out start try again.
+  localStorage.setItem(WIPE, '1')
   await terminate(db)
-  await clearIndexedDbPersistence(db).catch(() => undefined)
+  await wipeOfflineCopy()
   location.replace('/')
 }
 export const hasUnsynced = () => sync.get().pending > 0

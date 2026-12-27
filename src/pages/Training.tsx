@@ -42,8 +42,9 @@ function NewTrainee({ templates, onClose }: { templates: WithId<ChecklistTemplat
   const s = useShop()
   const navigate = useNavigate()
   const staff = useQuery<StaffUser>('staff', () => query(collection(db, 'users')))
-  const [name, setName] = useState(''), [trainer, setTrainer] = useState(me.name), [start, setStart] = useState(s.today), [tid, setTid] = useState(templates[0]?.id ?? '')
-  const t = templates.find((x) => x.id === tid)
+  const [name, setName] = useState(''), [trainer, setTrainer] = useState(me.name), [start, setStart] = useState(s.today), [tid, setTid] = useState('')
+  // Templates can arrive after this form opens, so the default is derived, not stored.
+  const t = templates.find((x) => x.id === tid) ?? templates[0]
   if (!templates.length) return <Sheet title="New trainee" onClose={onClose}><Notice>Create a training checklist first.</Notice></Sheet>
   const add = () => {
     const items = t!.items.filter((i) => i.active).map(({ id, categoryId, title, instructions }) => ({ id, categoryId, title, instructions }))
@@ -52,7 +53,7 @@ function NewTrainee({ templates, onClose }: { templates: WithId<ChecklistTemplat
   }
   return <Sheet title="New trainee" onClose={onClose}>
     <TextField label="Employee name" value={name} onChange={setName} list="staff" maxLength={80} /><datalist id="staff">{staff.data.map((u) => <option key={u.id} value={u.name} />)}</datalist>
-    <SelectField label="Training checklist" value={tid} onChange={setTid} options={templates.map((x) => ({ value: x.id, label: x.name }))} />
+    <SelectField label="Training checklist" value={t.id} onChange={setTid} options={templates.map((x) => ({ value: x.id, label: x.name }))} />
     <div className="grid grid-cols-2 gap-3"><TextField label="Start date" type="date" value={start} onChange={setStart} /><TextField label="Trainer" value={trainer} onChange={setTrainer} maxLength={80} /></div>
     <Button variant="primary" big disabled={!name.trim() || !t || !start} onClick={add}>Start training</Button>
   </Sheet>

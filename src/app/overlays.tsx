@@ -40,10 +40,15 @@ function QuickTask({ preset, onCreated, onClose }: { preset?: Partial<Task>; onC
   const [when, setWhen] = useState<'today' | 'tomorrow' | 'week' | 'someday' | null>(null)
   const [more, setMore] = useState(false)
   const start = { ...preset, title: title.trim(), due: when ? quickDue(when, today) : null, someday: when === 'someday' }
-  if (more) return <Sheet title="New task" onClose={onClose}><TaskForm initial={start} onSave={(t) => { onCreated?.(createTask(me.id, t)); onClose() }} /></Sheet>
+  const create = (t: Partial<Task> & { title: string }) => {
+    const id = createTask(me.id, t) // On its own line: `onCreated?.(createTask())` would skip saving when there is no callback.
+    onCreated?.(id)
+    onClose()
+  }
+  if (more) return <Sheet title="New task" onClose={onClose}><TaskForm initial={start} onSave={create} /></Sheet>
   return (
     <Sheet title="New task" onClose={onClose}>
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!title.trim()) return; onCreated?.(createTask(me.id, start)); onClose() }}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (title.trim()) create(start) }}>
         <TextField label="What needs doing?" value={title} onChange={setTitle} autoFocus maxLength={200} autoComplete="off" />
         <Chips label="When" value={when} onChange={(v) => setWhen(v === when ? null : v)} options={[{ value: 'today', label: 'Today' }, { value: 'tomorrow', label: 'Tomorrow' }, { value: 'week', label: 'This week' }, { value: 'someday', label: 'Someday' }]} />
         <Button type="submit" variant="primary" big disabled={!title.trim()}>Save task</Button>

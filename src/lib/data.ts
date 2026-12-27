@@ -14,7 +14,8 @@ export function useQuery<T>(key: string | null, make: () => Query<DocumentData>)
   const [state, setState] = useState<Live<WithId<T>[]> & { key: string | null }>({ data: [], loading: true, error: null, key })
   useEffect(() => {
     if (key == null) return
-    return onSnapshot(make(),
+    // Metadata changes matter: "the server confirms this list is empty" arrives only as one.
+    return onSnapshot(make(), { includeMetadataChanges: true },
       (s) => setState({ key, data: s.docs.map((d) => ({ id: d.id, ...(d.data({ serverTimestamps: 'estimate' }) as T) })), loading: s.metadata.fromCache && s.empty && navigator.onLine, error: null }),
       (e) => { console.error(key, e); setState({ key, data: [], loading: false, error: friendly(e.code) }) })
     // The key fully describes the query, so the factory is deliberately not a dependency.
@@ -27,7 +28,7 @@ export function useDocument<T>(path: string | null): Live<WithId<T> | null> {
   const [state, setState] = useState<Live<WithId<T> | null> & { path: string | null }>({ data: null, loading: true, error: null, path })
   useEffect(() => {
     if (path == null) return
-    return onSnapshot(doc(db, path),
+    return onSnapshot(doc(db, path), { includeMetadataChanges: true },
       (s) => setState({ path, data: s.exists() ? { id: s.id, ...(s.data({ serverTimestamps: 'estimate' }) as T) } : null, loading: !s.exists() && s.metadata.fromCache && navigator.onLine, error: null }),
       (e) => { console.error(path, e); setState({ path, data: null, loading: false, error: friendly(e.code) }) })
   }, [path])
