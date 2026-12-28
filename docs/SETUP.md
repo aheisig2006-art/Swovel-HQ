@@ -45,8 +45,9 @@ Ownership can move to another manager later in More > Employees. Records keep th
 Home shows a "Finish setting up" list: closing hours, products, closing checklist, approval policy. **Missed-closing alerts stay off until you confirm the hours**, so the app never raises alarms based on guessed ones.
 
 ## 7. Install and test notifications on each phone
-- **iPhone:** open in Safari, Share > Add to Home Screen, then open it from the icon. Apple only allows push for installed web apps.
-- **Android:** open in Chrome, menu > Install app.
+The app offers to install itself: a pop-up in Chrome and Edge on computers and Android, and Add to Home Screen steps on iPhone. "Not now" hides it for 14 days; Account always has it.
+- **iPhone:** Share > Add to Home Screen, then open it from the icon. Apple only allows push for installed web apps.
+- **Android and computers:** tap Install in the pop-up, or use the browser menu.
 - Then Account > Notifications > turn on, and **Send a test**. Do not rely on push until the test has arrived with the phone locked.
 
 ## Custom domain

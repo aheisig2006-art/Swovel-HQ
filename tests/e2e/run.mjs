@@ -18,8 +18,10 @@ const problems = []
 let passed = 0
 const check = (ok, what) => { if (ok) passed++; else { problems.push(what); console.error('  FAIL', what) } }
 
-async function person(email, viewport = { width: 375, height: 740 }) {
-  const context = await browser.newContext({ viewport, isMobile: viewport.width < 700, hasTouch: viewport.width < 700, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'], timezoneId: 'America/New_York' })
+async function person(email, viewport = { width: 375, height: 740 }, options = {}) {
+  const context = await browser.newContext({ viewport, isMobile: viewport.width < 700, hasTouch: viewport.width < 700, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'], timezoneId: 'America/New_York', ...options })
+  // The install offer has its own check below and would cover other screens.
+  if (!options.userAgent && !options.offerInstall) await context.addInitScript(() => localStorage.setItem('swovel-install-later', String(Date.now() + 1e9)))
   const page = await context.newPage()
   page.setDefaultTimeout(12_000)
   page.on('pageerror', (e) => problems.push(`${email}: ${e.message}`))
@@ -153,6 +155,16 @@ await step('training and settings', async () => {
 })
 await step('tablet and desktop layouts', async () => {
   for (const [w, h, name] of [[820, 1100, 'tablet'], [1360, 850, 'desktop']]) { await mgr.setViewportSize({ width: w, height: h }); for (const [path, text] of [['/', 'Good '], [`/orders/week/${week}`, 'Combined estimated total']]) { await go(mgr, path); await mgr.getByText(text).first().waitFor(); await look(mgr, `50-${name}-${path === '/' ? 'home' : 'worksheet'}`) } }
+})
+await step('offers to install, in the way each device allows', async () => {
+  const announce = (p) => p.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = async () => { window.asked = true }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); dispatchEvent(e); return e.defaultPrevented })
+  const pc = (current = await person('casey@example.test', { width: 1360, height: 850 }, { offerInstall: true })); await pc.getByText('Casey').first().waitFor()
+  check(await announce(pc), 'the app should show its own install offer'); const card = pc.getByRole('region', { name: 'Install Swovel HQ' }); await card.waitFor(); await look(pc, '60-install-computer')
+  await card.getByRole('button', { name: 'Install' }).click(); check(await pc.evaluate(() => window.asked), 'Install should open the browser window'); await card.waitFor({ state: 'hidden' })
+  await announce(pc); await button(pc, 'Not now').click(); await pc.reload(); await pc.getByText('Casey').first().waitFor(); await announce(pc); await pc.waitForTimeout(300); check(!(await card.count()), 'Not now should last')
+  await go(pc, '/account'); await button(pc, 'Install Swovel HQ').waitFor(); await pc.context().close()
+  const ios = (current = await person('casey@example.test', undefined, { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' }))
+  await ios.getByText('Add to Home Screen').waitFor(); await look(ios, '61-install-iphone'); await ios.context().close()
 })
 await step('signing out clears the device', async () => {
   await go(clo, '/account'); await button(clo, 'Sign out').click(); await button(clo, 'Sign in with Google').waitFor()

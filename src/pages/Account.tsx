@@ -6,7 +6,8 @@ import { db } from '../lib/firebase'
 import { call, save, useBusy } from '../lib/data'
 import { hasUnsynced, signOut, useMe, useShop } from '../lib/context'
 import { ago } from '../lib/format'
-import { enablePush, forgetDevice, isIos, isStandalone, pushState, type PushState } from '../lib/push'
+import { install, useInstall } from '../lib/install'
+import { enablePush, forgetDevice, isIos, pushState, type PushState } from '../lib/push'
 import { useNotifications } from '../app/Shell'
 import { Badge, Button, Confirm, cx, Empty, LinkButton, Notice, Page, Section, Status, Toggle } from '../components/ui'
 
@@ -42,6 +43,7 @@ export function Account() {
   const { prefs } = useShop()
   const [push, setPush] = useState(pushState), [leaving, setLeaving] = useState(false)
   const { busy, run } = useBusy()
+  const { way, installed } = useInstall()
   const up = (f: Partial<UserPrefs>) => save(setDoc(doc(db, 'userPrefs', me.id), f, { merge: true }))
   const t = PUSH_TEXT[push]
   return (
@@ -53,7 +55,8 @@ export function Account() {
           <Toggle label="Show details on the lock screen" sub="Off keeps names and notes private. You only see what kind of alert it is." checked={prefs.showDetails} onChange={(showDetails) => up({ showDetails })} /></div>
         <p className="text-sm text-muted">These switches control alerts on your devices. Everything still appears under the bell.</p>
       </div></Section>
-      {!isStandalone() && <Section title="Install on your phone"><ol className="list-decimal space-y-1.5 pl-5">{isIos() ? <><li>Open this page in Safari.</li><li>Tap Share, then Add to Home Screen.</li></> : <><li>Open your browser menu.</li><li>Tap Install app or Add to Home screen.</li></>}<li>Open Swovel HQ from its new icon.</li></ol></Section>}
+      {!installed && <Section title="Install the app">{way === 'button' ? <><p className="mb-3 text-muted">Get its own icon and window, like any other app.</p><Button variant="primary" onClick={() => void install()}>Install Swovel HQ</Button></>
+        : <ol className="list-decimal space-y-1.5 pl-5">{isIos() ? <><li>Tap Share in your browser.</li><li>Tap Add to Home Screen.</li></> : <><li>Open your browser menu.</li><li>Choose Install, or Add to Home screen. If you do not see it, the app may already be installed, or this browser cannot install apps. Chrome and Edge can.</li></>}<li>Open Swovel HQ from its new icon.</li></ol>}</Section>}
       <Button variant="danger" className="w-full" busy={busy} onClick={() => (hasUnsynced() ? setLeaving(true) : void run(signOut))}>Sign out</Button>
       {leaving && <Confirm title="Some changes have not synced" confirm="Sign out anyway" busy={busy} onClose={() => setLeaving(false)} onConfirm={() => void run(signOut)}>Signing out now will lose them. Connect to the internet and wait a moment first.</Confirm>}
     </Page>

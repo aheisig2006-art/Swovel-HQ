@@ -4,6 +4,7 @@ import type { Role } from '../shared/types'
 import { ErrorBoundary } from './app/ErrorBoundary'
 import { Overlays } from './app/overlays'
 import { Shell } from './app/Shell'
+import { InstallPrompt } from './app/InstallPrompt'
 import { UpdatePrompt } from './app/UpdatePrompt'
 import { Loading } from './components/ui'
 import { SessionProvider, ShopProvider, useMe, useSession } from './lib/context'
@@ -58,4 +59,4 @@ function Main() {
   if (access !== 'ok') return <Gate />
   return <ShopProvider><Suspense fallback={<Loading />}><RouterProvider router={router} /><Overlays /></Suspense><UpdatePrompt /></ShopProvider>
 }
-export const App = () => <ErrorBoundary><SessionProvider><Main /></SessionProvider></ErrorBoundary>
+export const App = () => <ErrorBoundary><SessionProvider><Main /></SessionProvider><InstallPrompt /></ErrorBoundary>
