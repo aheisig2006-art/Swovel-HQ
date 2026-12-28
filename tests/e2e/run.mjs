@@ -51,6 +51,17 @@ await step('first manager is set up', async () => {
   await go(mgr, '/more/data'); await button(mgr, 'Load sample data').click(); await mgr.getByText('sample products are loaded').waitFor()
   await look(mgr, '02-data')
 })
+await step('owner approves the Claude connection', async () => {
+  await go(mgr, '/connect-claude'); await mgr.getByText('Claude is not connected').waitFor()
+  const callback = 'https://claude.ai/api/mcp/auth_callback'
+  let sentTo
+  await mgr.route(`${callback}**`, (r) => { sentTo = new globalThis.URL(r.request().url()); return r.fulfill({ body: 'Back at Claude', contentType: 'text/html' }) })
+  await mgr.goto(`${URL}/connect-claude?${new URLSearchParams({ client_id: 'claude', redirect_uri: callback, response_type: 'code', state: 'abc', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256' })}`)
+  await button(mgr, 'Allow').waitFor(); await look(mgr, '02b-connect-claude')
+  await button(mgr, 'Allow').click(); await mgr.getByText('Back at Claude').waitFor()
+  check(sentTo?.searchParams.get('state') === 'abc' && !!sentTo.searchParams.get('code'), 'approval returns a code to Claude')
+  await mgr.goto(URL); await mgr.getByText('Finish setting up').waitFor()
+})
 await step('invite the team', async () => {
   await go(mgr, '/more/people')
   for (const [name, role] of [['Sam', 'supervisor'], ['Casey', 'closer'], ['Robin', 'closer']]) {

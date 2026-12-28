@@ -1,6 +1,9 @@
 import type { Recurrence, Task } from './types'
 import { addDays, addMonths, startOfWeek } from './dates'
 
+/** Starting values for every new task, whether typed in the app or added through Claude. */
+export const BLANK_TASK = { description: '', notes: '', due: null, someday: false, remindAt: null, reminderSent: true, priority: 'normal', category: '', recurrence: null, sharedWith: [], source: null } as const
+
 /** Next due date strictly after `today`, so finishing a late task never spawns another late one. */
 export function nextDue(due: string, r: Recurrence, today: string): string {
   let next = due
