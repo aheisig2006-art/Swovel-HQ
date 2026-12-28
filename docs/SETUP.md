@@ -50,6 +50,14 @@ The app offers to install itself: a pop-up in Chrome and Edge on computers and A
 - **Android and computers:** tap Install in the pop-up, or use the browser menu.
 - Then Account > Notifications > turn on, and **Send a test**. Do not rely on push until the test has arrived with the phone locked.
 
+## 8. Optional: add tasks through Claude
+1. Open the app and tap Update if it offers. An older copy of the app does not know the approval page.
+2. On claude.ai, open Settings > Connectors, add a custom connector, and enter `https://swovel-hq.web.app/mcp`. Leave the sign-in settings as they are.
+3. Click Connect, then Allow on the Swovel HQ page.
+4. In the Claude app, say or type "Add a task to Swovel HQ: ...".
+
+This needs `APP_URL` in `functions/.env.swovel-hq` to match the address people use. Voice mode support for custom connectors is unreliable as of December 2026. Dictating into a normal chat uses the typed route instead.
+
 ## Custom domain
 Add it under Hosting, then under Authentication > Settings > Authorized domains, and update `APP_URL`.
 

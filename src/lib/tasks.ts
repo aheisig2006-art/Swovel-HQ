@@ -1,16 +1,14 @@
 import { collection, doc, serverTimestamp, Timestamp } from 'firebase/firestore'
 import { setDoc, updateDoc, writeBatch } from './write'
 import { zonedToMs } from '../../shared/dates'
-import { nextDue } from '../../shared/tasks'
+import { BLANK_TASK, nextDue } from '../../shared/tasks'
 import type { Task } from '../../shared/types'
 import { db } from './firebase'
 import { save, toast, type WithId } from './data'
 
-const blank = { description: '', notes: '', due: null, someday: false, remindAt: null, reminderSent: true, priority: 'normal', category: '', recurrence: null, sharedWith: [], source: null } as const
-
 export function createTask(ownerUid: string, fields: Partial<Task> & { title: string }, quiet = false): string {
   const ref = doc(collection(db, 'tasks'))
-  save(setDoc(ref, { ...blank, ...fields, ownerUid, status: 'open', createdAt: serverTimestamp(), completedAt: null }), 'That task was not saved.')
+  save(setDoc(ref, { ...BLANK_TASK, ...fields, ownerUid, status: 'open', createdAt: serverTimestamp(), completedAt: null }), 'That task was not saved.')
   if (!quiet) toast('Task saved')
   return ref.id
 }

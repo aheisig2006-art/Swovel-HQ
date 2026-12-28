@@ -47,7 +47,7 @@ const router = createBrowserRouter([{
       ['/operations/instructions', page(closing, 'Instructions')], ['/operations/template', page(closing, 'ClosingTemplate')],
       ['/operations/training', page(training, 'TrainingHome')], ['/operations/training/templates/:id', page(training, 'TrainingTemplate')], ['/operations/training/:id', page(training, 'TrainingPage')],
       ['/more', page(more, 'More')], ['/more/people', page(more, 'People')], ['/more/suppliers', page(more, 'Suppliers')], ['/more/suppliers/:id', page(more, 'SupplierSettings')],
-      ['/more/business', page(more, 'Business')], ['/more/purchasing', page(more, 'PurchasingRules')], ['/more/data', page(more, 'DataTools')],
+      ['/more/business', page(more, 'Business')], ['/more/purchasing', page(more, 'PurchasingRules')], ['/more/data', page(more, 'DataTools')], ['/connect-claude', page(() => import('./pages/ConnectClaude'), 'ConnectClaude')],
     ]),
     { path: '*', element: <Navigate to="/" replace /> },
   ],

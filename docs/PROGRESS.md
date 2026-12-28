@@ -13,7 +13,9 @@ Updated 2026-12-28. **Live at https://swovel-hq.web.app** since 2026-12-28 (UTC)
 | 5. Supervisor, training, notifications, PWA | Yes | Supervisor flow, training, each reminder sent once | **Push delivery** (key is configured, no phone has received one) and installing on phones |
 | 6. Tests, accessibility, docs | Yes | WCAG A/AA automated checks and no sideways scrolling, at phone, tablet and desktop size | No screen-reader or real-user testing yet |
 
-Suites: 27 calculation tests, 36 rule and workflow tests, and 18 browser journeys.
+**Voice test, not deployed:** a connector that lets the owner's Claude account add a task (see PERMISSIONS.md). Tested locally with a standard connector client. Not yet tried from Claude itself.
+
+Suites: 27 calculation tests, 41 rule, workflow and connector tests, and 19 browser journeys.
 
 ## Outstanding, needs the owner
 1. A push test on each phone (SETUP step 7).

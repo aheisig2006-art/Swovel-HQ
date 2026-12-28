@@ -1,10 +1,11 @@
 import { defineString } from 'firebase-functions/params'
 import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/firestore'
-import { HttpsError, onCall } from 'firebase-functions/https'
+import { HttpsError, onCall, onRequest } from 'firebase-functions/https'
 import { onSchedule } from 'firebase-functions/scheduler'
 import { logger } from 'firebase-functions'
 import type { Instruction, LowStockReport, Supplier } from '../../shared/types'
 import { closingActions } from './closing'
+import { connectorActions, handleConnector } from './connector'
 import { action, notify, requireStaff, uidsWithRole, type Action } from './core'
 import { demoActions } from './demo'
 import { claimAccess, peopleActions } from './people'
@@ -17,7 +18,7 @@ const REGION = 'us-west1'
 const bootstrapEmail = defineString('BOOTSTRAP_MANAGER_EMAIL', { default: '' })
 
 export const actions: Record<string, Action> = {
-  ...peopleActions, ...stockActions, ...purchasingActions, ...closingActions, ...demoActions,
+  ...peopleActions, ...stockActions, ...purchasingActions, ...closingActions, ...demoActions, ...connectorActions,
   sendTestNotification: action(['manager', 'supervisor', 'closer'], z.object({}), async (actor) => {
     await notify([actor.uid], { key: `test:${Date.now()}`, category: 'test', title: 'Test notification', body: 'If you can see this, notifications reach you here.', link: '/notifications' })
   }),
@@ -42,6 +43,9 @@ export const api = onCall({ region: REGION, maxInstances: 5 }, async (req) => {
     throw new HttpsError('internal', 'Something went wrong. Nothing was changed. Please try again.')
   }
 })
+
+/** Lets the owner's own Claude account add a task. Reached through the Hosting rewrites in firebase.json. */
+export const connector = onRequest({ region: REGION, maxInstances: 2 }, handleConnector)
 
 export const tick = onSchedule({ region: REGION, schedule: '*/5 * * * *', timeZone: 'America/Los_Angeles', maxInstances: 1 }, async () => { await runTick(Date.now()) })
 

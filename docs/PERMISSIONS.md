@@ -27,3 +27,11 @@ Enforced twice: `firestore.rules` for direct reads and writes, and a role check 
 - Rules cannot hide single fields, so prices live in `productPurchasing`, apart from `products`.
 - **One limit to know:** a product's *notes* are stored with the product, which closers can read. Do not put prices there.
 - Anyone with owner access to the Firebase project can see everything, including private tasks.
+
+## Claude connector
+`functions/src/connector.ts` lets the owner's own Claude account add tasks by voice or text. It has one tool, `add_task`.
+- Only the owner can approve it, on `/connect-claude` while signed in. Claude then acts as that person, and every call checks again that they are still an active owner.
+- It cannot read, change or delete anything, and it cannot reach inventory, orders or closing.
+- Approval codes go only to claude.ai, last five minutes and work once. Access tokens last an hour. The connection lapses after 60 days without use.
+- Only hashes are stored, in `connectorLinks`, which the rules hide from every client.
+- To cut it off: Account > Claude connection > Disconnect.

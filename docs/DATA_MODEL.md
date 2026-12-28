@@ -19,6 +19,7 @@ Types with comments: `shared/types.ts`. Every collection below is at the top lev
 | `closingTemplates`, `trainingTemplates`, `trainingRecords` | Editable templates; per-employee copies | id |
 | `instructions`, `instructionAcks` | Notes for closers and "Got it" | id |
 | `tasks`, `notifications` | Private tasks; in-app notifications | id |
+| `connectorLinks` | Hashed sign-in for the owner's Claude connector; no client can read it | uid |
 
 ## Rules that must stay true
 - **Money is never a decimal.** Unit prices are whole ten-thousandths of a dollar (`priceE4`); each line rounds to cents and totals add cents. A missing price is `null` and flagged, never zero.

@@ -61,6 +61,7 @@ export function Account() {
       </div></Section>
       {!installed && <Section title="Install the app">{way === 'button' ? <><p className="mb-3 text-muted">Get its own icon and window, like any other app.</p><Button variant="primary" onClick={() => void install()}>Install Swovel HQ</Button></>
         : <ol className="list-decimal space-y-1.5 pl-5">{isIos() ? <><li>Tap Share in your browser.</li><li>Tap Add to Home Screen.</li></> : <><li>Open your browser menu.</li><li>Choose Install, or Add to Home screen. If you do not see it, the app may already be installed, or this browser cannot install apps. Chrome and Edge can.</li></>}<li>Open Swovel HQ from its new icon.</li></ol>}</Section>}
+      {me.role === 'manager' && <LinkButton to="/connect-claude" className="w-full">Claude connection</LinkButton>}
       <Button variant="danger" className="w-full" busy={busy} onClick={() => (hasUnsynced() ? setLeaving(true) : void run(signOut))}>Sign out</Button>
       {leaving && <Confirm title="Some changes have not synced" confirm="Sign out anyway" busy={busy} onClose={() => setLeaving(false)} onConfirm={() => void run(signOut)}>Signing out now will lose them. Connect to the internet and wait a moment first.</Confirm>}
     </Page>
