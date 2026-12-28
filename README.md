@@ -2,7 +2,7 @@
 
 Private operations app for the Swovel coffee shop: inventory, weekly purchasing paperwork, PO numbers, supplier orders, closing checklists, training and the manager's own tasks. React, TypeScript, Tailwind and Firebase, installable on phones.
 
-**Status:** built and tested against the Firebase emulators. **Not deployed yet.** See [docs/PROGRESS.md](docs/PROGRESS.md) for what is implemented, tested and blocked.
+**Status:** live at https://swovel-hq.web.app, waiting for the first manager to sign in. See [docs/PROGRESS.md](docs/PROGRESS.md) for what is implemented, tested and blocked.
 
 | Document | Read it for |
 |---|---|

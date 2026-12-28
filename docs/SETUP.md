@@ -3,7 +3,9 @@
 ## Already done in the `swovel-hq` Firebase project
 - Web app "Swovel HQ" registered
 - Google sign-in enabled
-- Firestore `(default)` created in `us-west1`, production mode, everything denied
+- Firestore `(default)` created in `us-west1`, production mode
+- Blaze plan active, Web Push key pair generated
+- First deployment done: rules, indexes, five functions and the website
 
 ## 1. Upgrade to the Blaze plan (owner only)
 [Usage and billing](https://console.firebase.google.com/project/swovel-hq/usage/details) > Modify plan > Blaze. Cloud Functions, which run invitations, sign-offs and reminders, are not available on the free plan. Usage for one shop should stay within the free allowances, but that is an estimate and not a cap. Set a budget alert of about $5. An alert emails you; it does not stop charges.
@@ -30,6 +32,8 @@ This publishes the rules, indexes, functions and website. Notes for the first ti
 - Firebase will ask to enable several Google Cloud services. That is expected.
 - A first functions deploy sometimes fails while permissions spread. Wait a few minutes and run `npx firebase deploy --only functions` again.
 - Indexes can take several minutes. Screens that need one show a loading error until it is ready.
+- Do not hide the output (for example with `| tail`). The tool stops to ask a question and looks frozen.
+- It works from [Google Cloud Shell](https://shell.cloud.google.com/?project=swovel-hq) without `firebase login`. Run `nvm use 24` first.
 - If asked about a cleanup policy for container images, accept. It stops old builds from accumulating storage charges.
 
 ## 5. First manager
