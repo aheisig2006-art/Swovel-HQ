@@ -1,7 +1,6 @@
 import { initializeApp } from 'firebase/app'
 import { connectAuthEmulator, getAuth } from 'firebase/auth'
 import { connectFirestoreEmulator, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore'
-import { connectFunctionsEmulator, getFunctions } from 'firebase/functions'
 
 const env = import.meta.env
 export const usingEmulators = env.VITE_USE_EMULATORS === 'true'
@@ -14,10 +13,10 @@ export const app = initializeApp({
 export const auth = getAuth(app)
 /** Reads work and edits queue while offline. Changes sync when the connection returns, even after a restart. */
 export const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) })
-export const functions = getFunctions(app, env.VITE_FUNCTIONS_REGION || 'us-west1')
+const region = env.VITE_FUNCTIONS_REGION || 'us-west1', project = env.VITE_FIREBASE_PROJECT_ID || 'missing'
+export const apiUrl = usingEmulators ? `http://127.0.0.1:5001/${project}/${region}/api` : `https://${region}-${project}.cloudfunctions.net/api`
 
 if (usingEmulators) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
   connectFirestoreEmulator(db, '127.0.0.1', 8080)
-  connectFunctionsEmulator(functions, '127.0.0.1', 5001)
 }

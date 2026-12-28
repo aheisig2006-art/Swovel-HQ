@@ -327,6 +327,9 @@ export const NOTIFICATION_CATEGORIES = {
 export type NotificationCategory = keyof typeof NOTIFICATION_CATEGORIES
 export interface AppNotification {
   uid: string; category: NotificationCategory; title: string; body: string; link: string
-  createdAt: Ts; readAt: Ts | null; push: 'sent' | 'none' | 'off' | 'failed' | 'pending'
+  createdAt: Ts; readAt: Ts | null
+  /** Hidden rather than erased: the record is what stops a reminder from being sent twice. */
+  deletedAt?: Ts | null
+  push: 'sent' | 'none' | 'off' | 'failed' | 'pending'
 }
 export interface UserPrefs { pushOff: NotificationCategory[]; showDetails: boolean; taskCategories: string[] }

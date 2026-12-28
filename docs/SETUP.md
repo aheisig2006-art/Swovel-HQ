@@ -49,6 +49,7 @@ The app offers to install itself: a pop-up in Chrome and Edge on computers and A
 - **iPhone:** Share > Add to Home Screen, then open it from the icon. Apple only allows push for installed web apps.
 - **Android and computers:** tap Install in the pop-up, or use the browser menu.
 - Then Account > Notifications > turn on, and **Send a test**. Do not rely on push until the test has arrived with the phone locked.
+- The test says whether it reached a device or only the bell. Never call server functions with `httpsCallable`: a Firebase bug ([#10135](https://github.com/firebase/firebase-js-sdk/issues/10135)) makes it cancel the device's push registration. `post()` in `src/lib/data.ts` avoids it.
 
 ## 8. Optional: add tasks through Claude
 1. Open the app and tap Update if it offers. An older copy of the app does not know the approval page.

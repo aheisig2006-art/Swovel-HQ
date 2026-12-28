@@ -17,7 +17,7 @@ service cloud.firestore {
       match /devices/{id} {
         allow read, delete: if staff() && request.auth.uid == uid;
         allow create, update: if staff() && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly(['label', 'updatedAt']) && shortText(request.resource.data.label, 200);
+          && request.resource.data.keys().hasOnly(['label', 'updatedAt', 'signUp']) && request.resource.data.get('signUp', 0) is int && shortText(request.resource.data.label, 200);
       }
     }
     match /userPrefs/{uid} {
@@ -132,7 +132,7 @@ service cloud.firestore {
 
     match /notifications/{id} {
       allow read: if staff() && resource.data.uid == request.auth.uid;
-      allow update: if staff() && resource.data.uid == request.auth.uid && onlyChanges(['readAt']);
+      allow update: if staff() && resource.data.uid == request.auth.uid && onlyChanges(['readAt', 'deletedAt']);
     }
   }
 }

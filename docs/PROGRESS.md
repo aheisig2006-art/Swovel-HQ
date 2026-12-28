@@ -15,7 +15,7 @@ Updated 2026-12-28. **Live at https://swovel-hq.web.app** since 2026-12-28 (UTC)
 
 **Voice test, not deployed:** a connector that lets the owner's Claude account add a task (see PERMISSIONS.md). Tested locally with a standard connector client. Not yet tried from Claude itself.
 
-Suites: 27 calculation tests, 41 rule, workflow and connector tests, and 19 browser journeys.
+Suites: 27 calculation tests, 42 rule, workflow and connector tests, and 19 browser journeys.
 
 ## Outstanding, needs the owner
 1. A push test on each phone (SETUP step 7).

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { doc, onSnapshot, waitForPendingWrites, type DocumentData, type Query } from 'firebase/firestore'
-import { httpsCallable } from 'firebase/functions'
-import { db, functions } from './firebase'
+import { apiUrl, auth, db } from './firebase'
 import { preview, PREVIEW_BLOCKED } from './preview'
 import { createStore } from './store'
 
@@ -38,13 +37,13 @@ export function useDocument<T>(path: string | null): Live<WithId<T> | null> {
 }
 
 // ---- Toasts ----
-export interface Toast { id: number; text: string; tone: 'ok' | 'bad'; undo?: () => void }
+export interface Toast { id: number; text: string; tone: 'ok' | 'bad'; undo?: () => void; open?: () => void }
 export const toasts = createStore<Toast[]>([])
 let toastId = 0
-export function toast(text: string, tone: Toast['tone'] = 'ok', undo?: () => void) {
+export function toast(text: string, tone: Toast['tone'] = 'ok', undo?: () => void, open?: () => void) {
   const id = ++toastId
-  toasts.set((t) => [...t.slice(-2), { id, text, tone, undo }])
-  setTimeout(() => toasts.set((t) => t.filter((x) => x.id !== id)), tone === 'bad' ? 8000 : undo ? 6000 : 3000)
+  toasts.set((t) => [...t.slice(-2), { id, text, tone, undo, open }])
+  setTimeout(() => toasts.set((t) => t.filter((x) => x.id !== id)), tone === 'bad' ? 8000 : undo || open ? 6000 : 3000)
 }
 
 // ---- Sync status ----
@@ -68,18 +67,31 @@ export function save(write: Promise<unknown>, failure = 'That change was not sav
   write.catch((e) => { console.error(e); toast(e?.code === 'permission-denied' ? `${failure} It may be locked, or your access changed.` : failure, 'bad') })
 }
 
-const callable = httpsCallable<{ action: string; payload: unknown }, unknown>(functions, 'api')
+/** Error kinds whose message was written by us for the person to read. */
+const EXPLAINED = ['FAILED_PRECONDITION', 'PERMISSION_DENIED', 'INVALID_ARGUMENT', 'NOT_FOUND', 'ALREADY_EXISTS', 'UNAUTHENTICATED']
+/**
+ * Calls the `api` callable function with plain fetch. Do not switch to httpsCallable: it quietly asks
+ * for an old-style messaging token on every call, which cancels this device's push registration.
+ * https://github.com/firebase/firebase-js-sdk/issues/10135
+ */
+async function post(action: string, payload: unknown): Promise<unknown> {
+  const token = await auth.currentUser?.getIdToken()
+  const res = await fetch(apiUrl, { method: 'POST', signal: AbortSignal.timeout(70_000), headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) }, body: JSON.stringify({ data: { action, payload } }) })
+  const body = (await res.json()) as { result?: unknown; error?: { status?: string; message?: string } }
+  if (res.ok && !body.error) return body.result
+  throw Object.assign(new Error(body.error?.message), { status: body.error?.status })
+}
 /** Runs a privileged server action after local edits have reached the server. */
 export async function call<T = Record<string, never>>(action: string, payload: unknown = {}): Promise<T> {
   if (preview.get()) throw new Error(PREVIEW_BLOCKED)
   if (!navigator.onLine) throw new Error('You are offline. This step needs a connection. Everything you entered is saved on this device.')
   await Promise.race([waitForPendingWrites(db), new Promise((_, no) => setTimeout(() => no(new Error('Still saving your changes. Check your connection and try again.')), 12_000))])
   try {
-    return (await callable({ action, payload })).data as T
+    return (await post(action, payload)) as T
   } catch (e) {
-    const err = e as { code?: string; message?: string }
+    const err = e as { status?: string; message?: string }
     console.error(action, e)
-    const own = err.code && ['functions/failed-precondition', 'functions/permission-denied', 'functions/invalid-argument', 'functions/not-found', 'functions/already-exists', 'functions/unauthenticated'].includes(err.code)
+    const own = err.status && EXPLAINED.includes(err.status)
     throw new Error((own && err.message) || 'That did not go through. Please try again.')
   }
 }

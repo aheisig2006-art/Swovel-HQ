@@ -157,13 +157,20 @@ current = mgr
 await step('manager sees the result', async () => {
   await go(mgr, '/'); await mgr.getByText('Oat milk is nearly gone').waitFor(); await mgr.getByText('Reported by', { exact: false }).or(mgr.getByText('Casey,')).first().waitFor(); await look(mgr, '16-dashboard')
   if (SHOTS) await mgr.screenshot({ path: `${SHOTS}/16-dashboard-full.png`, fullPage: true })
-  await mgr.getByRole('link', { name: /^Notifications/ }).click(); await mgr.getByText('Casey finished closing').click(); await mgr.getByText('Broom is missing').waitFor(); await mgr.getByText('We are out of whole milk').waitFor(); await look(mgr, '17-closing-record')
+  await mgr.getByRole('link', { name: /^Notifications/ }).click(); await mgr.getByRole('main').getByText('Casey finished closing').click(); await mgr.getByText('Broom is missing').waitFor(); await mgr.getByRole('main').getByText('We are out of whole milk').first().waitFor(); await look(mgr, '17-closing-record')
   await go(mgr, '/operations/history'); await mgr.getByRole('link', { name: /Completed with exceptions/ }).waitFor(); await look(mgr, '18-history')
 })
 await step('training and settings', async () => {
   await go(mgr, '/operations/training'); await button(mgr, 'New trainee').click(); await mgr.getByLabel('Employee name').fill('Jordan'); await button(mgr, 'Start training').click()
   await mgr.getByText('Sample: Steam milk').click(); await mgr.getByRole('radio', { name: 'Independently verified' }).click(); await look(mgr, '19-training-item'); await button(mgr, 'Done').click(); await mgr.getByText('25%', { exact: true }).waitFor(); await look(mgr, '40-training')
   for (const [path, text, shot] of [['/operations/template', 'Closing checklist', '41-template'], ['/more/business', 'Business hours', '42-business'], ['/more/purchasing', 'Accounting approvals', '43-purchasing'], ['/more/suppliers/urm', 'Ordering schedule', '44-supplier'], ['/account', 'Send a test', '45-account'], ['/tasks', 'My tasks', '46-tasks'], ['/orders', 'Order history', '47-orders'], ['/inventory/product/new', 'Add a product', '48-new-product'], ['/inventory/reports', 'Sample Oat Milk', '49-reports']]) { await go(mgr, path); await mgr.getByText(text).first().waitFor(); await look(mgr, shot) }
+})
+await step('notifications appear while open and can be deleted', async () => {
+  await go(clo, '/account'); await clo.getByText('Show details on the lock screen').waitFor(); check(!(await clo.getByRole('button', { name: 'Send a test' }).count()), 'closers must not see Send a test')
+  await go(mgr, '/account'); await button(mgr, 'Send a test').click(); await mgr.getByText('It only reached the bell. No device').waitFor(); const pop = mgr.getByRole('status').filter({ hasText: 'Test notification. If you can see this' }); await pop.waitFor(); await pop.getByRole('button', { name: 'Open' }).click(); await mgr.getByRole('heading', { name: 'Notifications', level: 1 }).waitFor();  const rows = mgr.getByRole('main').getByRole('listitem'), test = mgr.getByRole('button', { name: 'Delete Test notification' }); await test.waitFor(); await look(mgr, '57-notifications'); const n = await rows.count()
+  await test.click(); await test.waitFor({ state: 'detached' }); await button(mgr, 'Undo').click(); await test.waitFor(); check((await rows.count()) === n, 'Undo should bring the notification back')
+  await button(mgr, 'Delete all').click(); await mgr.getByText('You are all caught up').waitFor(); await mgr.waitForTimeout(800); await mgr.reload(); await mgr.getByText('You are all caught up').waitFor()
+  await go(mgr, '/operations/history'); await mgr.getByRole('link', { name: /Completed with exceptions/ }).waitFor()
 })
 await step('manager highlights a task', async () => {
   await go(mgr, '/operations/template'); await mgr.getByText('Sample: Sweep the floor').click(); await mgr.getByRole('radio', { name: 'red' }).click(); await look(mgr, '51-highlight'); await button(mgr, 'Save task').click(); await mgr.getByText('(highlighted red)').waitFor({ state: 'attached' }); await look(mgr, '52-template-red')

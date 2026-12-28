@@ -61,10 +61,11 @@ const PRIVATE_TEXT: Record<NotificationCategory, string> = {
 }
 export interface Notice { key: string; category: NotificationCategory; title: string; body: string; link: string }
 
+export const notificationRef = (key: string, uid: string) => db.doc(`notifications/${createHash('sha256').update(`${key}|${uid}`).digest('hex').slice(0, 32)}`)
 /** Writes the in-app notification (once per event per person), then attempts push. */
 export async function notify(uids: string[], n: Notice): Promise<number> {
   const results = await Promise.all([...new Set(uids)].map(async (uid) => {
-    const ref = db.doc(`notifications/${createHash('sha256').update(`${n.key}|${uid}`).digest('hex').slice(0, 32)}`)
+    const ref = notificationRef(n.key, uid)
     try {
       await ref.create({ uid, category: n.category, title: n.title, body: n.body, link: n.link, createdAt: now(), readAt: null, push: 'pending' })
     } catch (e) {

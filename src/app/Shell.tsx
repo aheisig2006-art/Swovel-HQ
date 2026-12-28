@@ -1,12 +1,14 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { collection, limit, orderBy, query, where } from 'firebase/firestore'
+import { collection, doc, limit, orderBy, query, serverTimestamp, where } from 'firebase/firestore'
+import { updateDoc } from '../lib/write'
 import { Bell, Boxes, ClipboardCheck, CloudOff, Ellipsis, Eye, Hash, House, Plus, RefreshCw, ShoppingCart, TriangleAlert, UserRound } from 'lucide-react'
 import { ROLE_LABEL, type AppNotification, type Role } from '../../shared/types'
 import { db } from '../lib/firebase'
-import { sync, useQuery } from '../lib/data'
+import { save, sync, toast, useQuery, type Live, type WithId } from '../lib/data'
+import { keepRegistered, pushState } from '../lib/push'
 import { preview } from '../lib/preview'
-import { useMe } from '../lib/context'
+import { useMe, useShop } from '../lib/context'
 import { Wordmark } from '../components/Logo'
 import { cx, type Icon } from '../components/ui'
 import { openQuickTask, openReport } from './overlays'
@@ -19,7 +21,22 @@ const NAV: Record<Role, { to: string; label: string; icon: Icon }[]> = {
 export const useNotifications = () => {
   const me = useMe()
   // A preview must not show the manager's own alerts as if a closer would get them.
-  return useQuery<AppNotification>(preview.use() ? null : `notifications/${me.id}`, () => query(collection(db, 'notifications'), where('uid', '==', me.id), orderBy('createdAt', 'desc'), limit(60)))
+  const list = useQuery<AppNotification>(preview.use() ? null : `notifications/${me.id}`, () => query(collection(db, 'notifications'), where('uid', '==', me.id), orderBy('createdAt', 'desc'), limit(60)))
+  return { ...list, data: list.data.filter((n) => !n.deletedAt) }
+}
+
+/** While the app is open, new alerts also appear on screen unless this device already shows them itself. */
+function useArrivals({ data, loading }: Live<WithId<AppNotification>[]>) {
+  const { prefs } = useShop()
+  const navigate = useNavigate()
+  const known = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (loading) return
+    const fresh = known.current ? data.filter((n) => !known.current!.has(n.id) && !n.readAt && Date.now() - n.createdAt.toMillis() < 120_000) : []
+    known.current = new Set([...(known.current ?? []), ...data.map((n) => n.id)])
+    const n = fresh.find((x) => !prefs.pushOff.includes(x.category))
+    if (n && pushState() !== 'on') toast(`${n.title}. ${n.body}`, 'ok', undefined, () => { save(updateDoc(doc(db, 'notifications', n.id), { readAt: serverTimestamp() })); void navigate(n.link) })
+  }, [data.map((n) => n.id).join(), loading]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 export function SyncBadge() {
@@ -36,7 +53,10 @@ export function Shell() {
   const nav = NAV[me.role]
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const unread = useNotifications().data.filter((n) => !n.readAt).length
+  const alerts = useNotifications()
+  useArrivals(alerts)
+  const unread = alerts.data.filter((n) => !n.readAt).length
+  useEffect(() => { void keepRegistered().then((ok) => ok || toast('Notifications stopped working on this device. Open Account to turn them on again.', 'bad')) }, [])
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   useEffect(() => {
     const open = (e: MessageEvent) => { if (e.data?.type === 'OPEN' && typeof e.data.link === 'string' && e.data.link.startsWith('/')) void navigate(e.data.link) }

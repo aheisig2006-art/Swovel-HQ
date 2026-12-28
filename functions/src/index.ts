@@ -6,7 +6,7 @@ import { logger } from 'firebase-functions'
 import type { Instruction, LowStockReport, Supplier } from '../../shared/types'
 import { closingActions } from './closing'
 import { connectorActions, handleConnector } from './connector'
-import { action, notify, requireStaff, uidsWithRole, type Action } from './core'
+import { action, notificationRef, notify, requireStaff, uidsWithRole, type Action } from './core'
 import { demoActions } from './demo'
 import { claimAccess, peopleActions } from './people'
 import { purchasingActions, supplierChanged } from './purchasing'
@@ -19,8 +19,10 @@ const bootstrapEmail = defineString('BOOTSTRAP_MANAGER_EMAIL', { default: '' })
 
 export const actions: Record<string, Action> = {
   ...peopleActions, ...stockActions, ...purchasingActions, ...closingActions, ...demoActions, ...connectorActions,
-  sendTestNotification: action(['manager', 'supervisor', 'closer'], z.object({}), async (actor) => {
-    await notify([actor.uid], { key: `test:${Date.now()}`, category: 'test', title: 'Test notification', body: 'If you can see this, notifications reach you here.', link: '/notifications' })
+  sendTestNotification: action(['manager'], z.object({}), async (actor) => {
+    const key = `test:${Date.now()}`
+    await notify([actor.uid], { key, category: 'test', title: 'Test notification', body: 'If you can see this, notifications reach you here.', link: '/notifications' })
+    return { push: (await notificationRef(key, actor.uid).get()).data()?.push as string }
   }),
 }
 

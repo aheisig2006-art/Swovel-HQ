@@ -28,7 +28,7 @@ export function Overlays() {
       {list.map((t) => (
         <div key={t.id} role={t.tone === 'bad' ? 'alert' : 'status'} className={cx('pointer-events-auto flex max-w-md items-center gap-3 rounded-xl border bg-panel px-4 py-3 text-[15px] shadow-lift', t.tone === 'bad' ? 'border-bad/60' : 'border-accent/40')}>
           <span>{t.text}</span>
-          {t.undo && <button type="button" className="-my-2 min-h-11 px-2 font-medium text-accent" onClick={() => { t.undo!(); toasts.set((l) => l.filter((x) => x.id !== t.id)) }}>Undo</button>}
+          {([['Undo', t.undo], ['Open', t.open]] as const).map(([label, act]) => act && <button key={label} type="button" className="-my-2 min-h-11 px-2 font-medium text-accent" onClick={() => { act(); toasts.set((l) => l.filter((x) => x.id !== t.id)) }}>{label}</button>)}
         </div>))}
     </div>
   </>

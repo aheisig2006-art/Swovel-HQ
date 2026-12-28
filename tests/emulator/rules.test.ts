@@ -144,8 +144,17 @@ describe('closing', () => {
     await ok(ack('clo', 'private')); await ok(ack('clo2', 'all'))
     await no(ack('clo2', 'private')); await no(ack('clo2', 'all', { uid: 'clo' })); await no(ack('clo', 'all', { ackedAt: new Date(0) }))
   })
-  it('lets people mark only their own notifications read', async () => {
+  it('lets people register only their own devices', async () => {
+    const device = { label: 'phone', updatedAt: serverTimestamp(), signUp: 2 }
+    await ok(setDoc(doc(as('clo'), 'users/clo/devices/d'), device))
+    await ok(getDoc(doc(as('clo'), 'users/clo/devices/missing')))
+    await no(setDoc(doc(as('clo2'), 'users/clo/devices/d'), device))
+    await no(setDoc(doc(as('clo'), 'users/clo/devices/d'), { ...device, extra: 1 }))
+  })
+  it('lets people mark only their own notifications read or deleted', async () => {
     await ok(updateDoc(doc(as('clo'), 'notifications/n'), { readAt: serverTimestamp() }))
+    await ok(updateDoc(doc(as('clo'), 'notifications/n'), { deletedAt: serverTimestamp() }))
+    await no(updateDoc(doc(as('clo2'), 'notifications/n'), { deletedAt: serverTimestamp() }))
     await no(updateDoc(doc(as('clo'), 'notifications/n'), { title: 'x' }))
     await no(updateDoc(doc(as('clo2'), 'notifications/n'), { readAt: serverTimestamp() }))
   })
