@@ -3,9 +3,11 @@ import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import type { ChecklistTemplate, TemplateItem } from '../../shared/types'
 import { toast } from '../lib/data'
 import { newId } from '../lib/format'
-import { Badge, Button, DayPicker, Empty, IconButton, Notice, SelectField, Sheet, TextField } from './ui'
+import { Badge, Button, cx, DayPicker, Field, Empty, IconButton, Notice, SelectField, Sheet, TextField, Toggle } from './ui'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const when = (i: TemplateItem) => [i.days.map((d) => DAYS[d]).join(', '), (i.months ?? []).map((m) => MONTHS[m - 1]).join(', ')].filter(Boolean)
 type Content = Pick<ChecklistTemplate, 'categories' | 'items'>
 function swap<T>(list: T[], a: number, b: number): T[] { const n = [...list];[n[a], n[b]] = [n[b], n[a]]; return n }
 
@@ -33,7 +35,7 @@ export function TemplateEditor({ template: t, onChange, days }: { template: Chec
             <Button variant="ghost" onClick={() => setCat({ id: c.id, name: c.name })}>Edit</Button></div>
           <ul className="divide-y divide-line/70">{items.map((i, n) => {
             const at = (x: TemplateItem) => t.items.findIndex((y) => y.id === x.id)
-            return <li key={i.id} className="flex items-center pl-4"><button type="button" onClick={() => setEdit(i)} className="min-h-14 min-w-0 flex-1 py-2 text-left"><span className="block break-words">{i.title}</span>{(i.instructions || i.days.length > 0) && <span className="block text-sm break-words text-muted">{[i.days.length > 0 && i.days.map((d) => DAYS[d]).join(', '), i.instructions].filter(Boolean).join(' · ')}</span>}</button>
+            return <li key={i.id} className="flex items-center pl-4"><button type="button" onClick={() => setEdit(i)} className="min-h-14 min-w-0 flex-1 py-2 text-left"><span className="block break-words">{i.title}{i.important && <> <Badge tone="warn">Important</Badge></>}</span>{(i.instructions || when(i).length > 0) && <span className="block text-sm break-words text-muted">{[...when(i), i.instructions].filter(Boolean).join(' · ')}</span>}</button>
               <IconButton label={`Move ${i.title} up`} icon={ArrowUp} disabled={!n} onClick={() => onChange({ categories: cats, items: swap(t.items, at(i), at(items[n - 1])) })} /><IconButton label={`Move ${i.title} down`} icon={ArrowDown} disabled={n === items.length - 1} onClick={() => onChange({ categories: cats, items: swap(t.items, at(i), at(items[n + 1])) })} /></li>
           })}</ul>
           <div className="p-2"><Button variant="ghost" icon={Plus} onClick={() => setEdit({ id: newId(), categoryId: c.id, title: '', instructions: '', days: [], active: true })}>Add task</Button></div>
@@ -56,7 +58,10 @@ function ItemForm({ item, isNew, categories, days, onSave, onArchive, onClose }:
     <TextField label="Task" value={i.title} onChange={(title) => set({ ...i, title })} maxLength={200} autoFocus={isNew} />
     <TextField label="Instructions (optional)" value={i.instructions} onChange={(instructions) => set({ ...i, instructions })} multiline maxLength={1000} hint="Never write alarm codes or passwords here." />
     <SelectField label="Category" value={i.categoryId} onChange={(categoryId) => set({ ...i, categoryId })} options={categories.map((c) => ({ value: c.id, label: c.name }))} />
-    {days && <><DayPicker label="Only on certain days" value={i.days} onChange={(d) => set({ ...i, days: d })} />{!i.days.length && <Badge>Every day</Badge>}</>}
+    {days && <><DayPicker label="Only on certain days" value={i.days} onChange={(d) => set({ ...i, days: d })} />{!i.days.length && <Badge>Every day</Badge>}
+      <Field label="Only in certain months"><div className="grid grid-cols-6 gap-1.5">{MONTHS.map((m, n) => { const on = !!i.months?.includes(n + 1); return <button key={m} type="button" aria-pressed={on} onClick={() => set({ ...i, months: on ? i.months!.filter((x) => x !== n + 1) : [...(i.months ?? []), n + 1].sort((a, b) => a - b) })} className={cx('min-h-11 rounded-lg border text-xs', on ? 'border-accent bg-accent/15 text-accent' : 'border-line text-muted')}>{m}</button> })}</div></Field>
+      {!i.months?.length && <Badge>All year</Badge>}
+      <Toggle label="Important" sub="Stands out on the closer's list." checked={!!i.important} onChange={(important) => set({ ...i, important })} /></>}
     <Button type="submit" variant="primary" big disabled={!i.title.trim()}>Save task</Button>
     {!isNew && <Button variant="danger" className="w-full" onClick={onArchive}>Archive task</Button>}
   </form></Sheet>

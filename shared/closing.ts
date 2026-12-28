@@ -16,13 +16,13 @@ export function closingDeadlineMs(date: string, s: ShopSettings): number | null 
 }
 
 export function itemsForDate(t: ChecklistTemplate, date: string): Record<string, ClosingItem> {
-  const day = weekday(date)
+  const day = weekday(date), month = Number(date.slice(5, 7))
   const out: Record<string, ClosingItem> = {}
   let sort = 0
   for (const c of t.categories)
     for (const i of t.items)
-      if (i.categoryId === c.id && i.active && (!i.days.length || i.days.includes(day)))
-        out[i.id] = { title: i.title, category: c.name, instructions: i.instructions, sort: sort++ }
+      if (i.categoryId === c.id && i.active && (!i.days.length || i.days.includes(day)) && (!i.months?.length || i.months.includes(month)))
+        out[i.id] = { title: i.title, category: c.name, instructions: i.instructions, important: !!i.important, sort: sort++ }
   return out
 }
 

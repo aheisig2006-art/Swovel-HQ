@@ -151,6 +151,9 @@ describe('closing', () => {
     expect(Object.keys(itemsForDate(t, '2027-01-04'))).toEqual(['a', 'b'])
     const items = itemsForDate(t, '2027-01-04')
     expect(Object.keys(itemsForDate(t, '2027-01-05'))).toEqual(['a'])
+    const summer = { ...t, items: [{ ...t.items[0], months: [4, 10], important: true }] }
+    expect(['2027-03-31', '2027-04-01', '2027-10-31', '2027-11-01'].map((d) => Object.keys(itemsForDate(summer, d)).length)).toEqual([0, 1, 1, 0])
+    expect(itemsForDate(summer, '2027-04-01').a.important).toBe(true)
     expect(closingSummary(items, { a: { state: 'done', note: '' }, b: { state: 'unable', note: ' ' } }).remaining).toEqual(['b'])
     expect(closingSummary(items, { a: { state: 'done', note: '' }, b: { state: 'unable', note: 'Broken' } })).toMatchObject({ remaining: [], done: 1, unable: 1, percent: 100 })
   })

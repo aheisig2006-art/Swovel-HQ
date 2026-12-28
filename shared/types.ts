@@ -251,10 +251,10 @@ export interface Task {
 export const TASK_CATEGORIES = ['Maintenance', 'Administration', 'Employees', 'Ordering', 'Cleaning', 'Scheduling', 'Miscellaneous']
 
 export interface TemplateCategory { id: string; name: string }
-export interface TemplateItem { id: string; categoryId: string; title: string; instructions: string; /** Empty means every day. */ days: number[]; active: boolean }
+export interface TemplateItem { id: string; categoryId: string; title: string; instructions: string; /** Empty means every day. */ days: number[]; /** 1 to 12. Missing or empty means all year. */ months?: number[]; important?: boolean; active: boolean }
 export interface ChecklistTemplate { name: string; version: number; categories: TemplateCategory[]; items: TemplateItem[]; demo: boolean; updatedAt?: Ts }
 
-export interface ClosingItem { title: string; category: string; instructions: string; sort: number }
+export interface ClosingItem { title: string; category: string; instructions: string; important?: boolean; sort: number }
 export interface ItemProgress { state: 'todo' | 'done' | 'unable'; note: string; at: Ts | null; deviceAt: number; byUid: string }
 export interface Closing {
   date: string
