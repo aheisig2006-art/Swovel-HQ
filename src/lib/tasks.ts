@@ -1,4 +1,5 @@
-import { collection, doc, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore'
+import { collection, doc, serverTimestamp, Timestamp } from 'firebase/firestore'
+import { setDoc, updateDoc, writeBatch } from './write'
 import { zonedToMs } from '../../shared/dates'
 import { BLANK_TASK, nextDue } from '../../shared/tasks'
 import type { Task } from '../../shared/types'

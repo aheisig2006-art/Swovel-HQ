@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { doc, onSnapshot, waitForPendingWrites, type DocumentData, type Query } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { db, functions } from './firebase'
+import { preview, PREVIEW_BLOCKED } from './preview'
 import { createStore } from './store'
 
 export type WithId<T> = T & { id: string }
@@ -70,6 +71,7 @@ export function save(write: Promise<unknown>, failure = 'That change was not sav
 const callable = httpsCallable<{ action: string; payload: unknown }, unknown>(functions, 'api')
 /** Runs a privileged server action after local edits have reached the server. */
 export async function call<T = Record<string, never>>(action: string, payload: unknown = {}): Promise<T> {
+  if (preview.get()) throw new Error(PREVIEW_BLOCKED)
   if (!navigator.onLine) throw new Error('You are offline. This step needs a connection. Everything you entered is saved on this device.')
   await Promise.race([waitForPendingWrites(db), new Promise((_, no) => setTimeout(() => no(new Error('Still saving your changes. Check your connection and try again.')), 12_000))])
   try {

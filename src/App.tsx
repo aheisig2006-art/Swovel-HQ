@@ -42,7 +42,7 @@ const router = createBrowserRouter([{
       ['/orders/week/:week', page(worksheet, 'Worksheet')],
     ]),
     ...guard(M, [
-      ['/close', CloserHome], ['/tasks', page(tasks, 'Tasks')], ['/tasks/:id', page(tasks, 'Tasks')],
+      ['/preview', page(() => import('./pages/Preview'), 'Preview')], ['/close', CloserHome], ['/tasks', page(tasks, 'Tasks')], ['/tasks/:id', page(tasks, 'Tasks')],
       ['/operations', page(closing, 'Operations')], ['/operations/history', page(closing, 'ClosingHistory')], ['/operations/closing/:date', page(closing, 'ClosingRecord')],
       ['/operations/instructions', page(closing, 'Instructions')], ['/operations/template', page(closing, 'ClosingTemplate')],
       ['/operations/training', page(training, 'TrainingHome')], ['/operations/training/templates/:id', page(training, 'TrainingTemplate')], ['/operations/training/:id', page(training, 'TrainingPage')],
