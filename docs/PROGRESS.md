@@ -10,7 +10,7 @@ Updated 2026-12-28. **Live at https://swovel-hq.web.app** since 2026-12-28 (UTC)
 | 2. Inventory, counting, low stock, suppliers | Yes | Full count with pause and resume, conflicts, reports | CSV import has not been walked through on screen |
 | 3. Worksheet, PDF, POs, orders, receiving | Yes | Totals, locking, revisions, PO entry, place, receive | "Open Messages" and phone sharing need a real phone |
 | 4. Closing, notes, history | Yes | Full night including offline work, race for the same night, reassignment | |
-| 5. Supervisor, training, notifications, PWA | Yes | Supervisor flow, training, each reminder sent once | **Push delivery** (key is configured, no phone has received one) and installing on phones |
+| 5. Supervisor, training, notifications, PWA | Yes | Supervisor flow, training, each reminder sent once | Push confirmed by the owner on one Android phone (2026-12-28). iPhone push and install are untested |
 | 6. Tests, accessibility, docs | Yes | WCAG A/AA automated checks and no sideways scrolling, at phone, tablet and desktop size | No screen-reader or real-user testing yet |
 
 **Claude connector, live since 2026-12-28:** lets the owner's Claude account add a task (see PERMISSIONS.md). Tested locally with a standard connector client, and the owner confirmed it in voice mode on an Android phone.
@@ -18,7 +18,7 @@ Updated 2026-12-28. **Live at https://swovel-hq.web.app** since 2026-12-28 (UTC)
 Suites: 27 calculation tests, 42 rule, workflow and connector tests, and 19 browser journeys.
 
 ## Outstanding, needs the owner
-1. A push test on each phone (SETUP step 7).
+1. A push test on each other person's phone (SETUP step 7).
 2. Installing on a real iPhone and Android phone.
 3. Closing hours, and whether accounting applies approval limits per supplier or to the combined total. The app assumes **per supplier** until confirmed.
 4. Inventory sheets, accounting worksheet, training checklist, supplier text examples, logo. (The real closing checklist went live 2026-12-28; it is data in the app, not in this repository. See `scripts/load-closing-checklist.mjs`.) Everything labeled "Sample" is made up.
