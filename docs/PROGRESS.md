@@ -19,7 +19,7 @@ Suites: 27 calculation tests, 36 rule and workflow tests, and 16 browser journey
 1. A push test on each phone (SETUP step 7).
 2. Installing on a real iPhone and Android phone.
 3. Closing hours, and whether accounting applies approval limits per supplier or to the combined total. The app assumes **per supplier** until confirmed.
-4. Inventory sheets, accounting worksheet, closing and training checklists, supplier text examples, logo. Everything labeled "Sample" is made up.
+4. Inventory sheets, accounting worksheet, training checklist, supplier text examples, logo. (The real closing checklist went live 2026-12-28; it is data in the app, not in this repository. See `scripts/load-closing-checklist.mjs`.) Everything labeled "Sample" is made up.
 
 ## Known limits
 - The PDF layout is generic until the college's form is supplied.
