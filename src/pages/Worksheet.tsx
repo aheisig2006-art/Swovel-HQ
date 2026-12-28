@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router'
 import { Download, Plus, Printer, RefreshCw, Share2 } from 'lucide-react'
-import { collection, doc, orderBy, query, serverTimestamp, updateDoc, where, writeBatch } from 'firebase/firestore'
+import { collection, doc, orderBy, query, serverTimestamp, where } from 'firebase/firestore'
+import { updateDoc, writeBatch } from '../lib/write'
 import { formatDate } from '../../shared/dates'
 import { formatCents, formatPrice, lineCents, parsePrice, priceToInput } from '../../shared/money'
 import { approvalEstimate, plural, sortedLines, worksheetTotals } from '../../shared/purchasing'
@@ -27,7 +28,7 @@ export function PdfButtons({ week, revision, big }: { week: Week; revision?: Wee
     const suppliers = revision ? revision.suppliers : s.suppliers.filter((x) => totals.bySupplier[x.id]).map((x) => ({ id: x.id, name: x.name }))
     return {
       shopName: s.shop.name, weekStart: week.weekStart, timezone: s.shop.timezone, lines, notes: revision?.notes ?? week.notes, preparedBy: revision?.byName ?? me.name, showExcluded: true,
-      status: revision ? `Version ${revision.number}, ${revision.kind === 'submitted' ? 'submitted to accounting' : 'shared with supervisor'}` : WEEK_STATUS_LABEL[week.status], draft: revision ? revision.kind !== 'submitted' : EDITABLE_WEEK_STATUSES.includes(week.status),
+      status: revision ? `Version ${revision.number}, ${revision.kind === 'submitted' ? 'submitted to accounting' : 'shared with Bookstore Manager'}` : WEEK_STATUS_LABEL[week.status], draft: revision ? revision.kind !== 'submitted' : EDITABLE_WEEK_STATUSES.includes(week.status),
       suppliers: suppliers.map((x) => ({ ...x, poNumber: orders.data.find((o) => o.supplierId === x.id)?.poNumber ?? '' })),
       approvals: revision?.approvals ?? approvalEstimate(totals, suppliers, s.purchasing),
     }
@@ -67,7 +68,7 @@ export function WeekSummary({ lines }: { lines: Record<string, WorksheetLine> })
 }
 
 const NEXT: Partial<Record<WeekStatus, { to: WeekStatus; label: string }>> = {
-  draft: { to: 'shared', label: 'Share with supervisor' }, ready: { to: 'shared', label: 'Share with supervisor' }, shared: { to: 'submitted', label: 'Mark as submitted to accounting' },
+  draft: { to: 'shared', label: 'Share with Bookstore Manager' }, ready: { to: 'shared', label: 'Share with Bookstore Manager' }, shared: { to: 'submitted', label: 'Mark as submitted to accounting' },
   submitted: { to: 'awaiting', label: 'Mark as awaiting approval' }, awaiting: { to: 'approved', label: 'Accounting approved it' }, approved: { to: 'po_received', label: 'PO numbers received' }, po_received: { to: 'completed', label: 'Mark week as completed' },
 }
 export function Worksheet() {
@@ -100,7 +101,7 @@ export function Worksheet() {
         </Section>))}
       {!Object.keys(w.lines).length && <Empty title="No products on this worksheet">{manager ? 'Add products in Inventory, then pull them in here.' : 'Your manager has not added products yet.'}</Empty>}
       {editable && <div className="flex flex-wrap gap-3"><Button icon={Plus} className="flex-1" onClick={() => setAdding(true)}>Add an item</Button><Button icon={RefreshCw} className="flex-1" busy={busy} onClick={() => void run(async () => { const r = await call<{ added: number; updated: number }>('refreshWeek', { weekStart: weekId }); toast(r.added || r.updated ? `${r.added} added, ${r.updated} updated` : 'Already up to date') })}>Update from inventory</Button></div>}
-      <AutoText label="Notes for the supervisor and accounting" value={w.notes} disabled={!editable} onSave={(notes) => save(updateDoc(doc(db, 'weeks', weekId), { notes, updatedAt: serverTimestamp() }))} />
+      <AutoText label="Notes for the Bookstore Manager and accounting" value={w.notes} disabled={!editable} onSave={(notes) => save(updateDoc(doc(db, 'weeks', weekId), { notes, updatedAt: serverTimestamp() }))} />
       <LinkButton to="/orders/po" variant="outline" className="w-full">PO numbers</LinkButton>
 
       <Section title="Status and versions" open={false}>

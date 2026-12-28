@@ -1,23 +1,25 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { collection, limit, orderBy, query, where } from 'firebase/firestore'
-import { Bell, Boxes, ClipboardCheck, CloudOff, Ellipsis, Hash, House, Plus, RefreshCw, ShoppingCart, TriangleAlert, UserRound } from 'lucide-react'
-import type { AppNotification, Role } from '../../shared/types'
+import { Bell, Boxes, ClipboardCheck, CloudOff, Ellipsis, Eye, Hash, House, Plus, RefreshCw, ShoppingCart, TriangleAlert, UserRound } from 'lucide-react'
+import { ROLE_LABEL, type AppNotification, type Role } from '../../shared/types'
 import { db } from '../lib/firebase'
 import { sync, useQuery } from '../lib/data'
+import { preview } from '../lib/preview'
 import { useMe } from '../lib/context'
 import { Wordmark } from '../components/Logo'
 import { cx, type Icon } from '../components/ui'
 import { openQuickTask, openReport } from './overlays'
 
 const NAV: Record<Role, { to: string; label: string; icon: Icon }[]> = {
-  manager: [{ to: '/', label: 'Home', icon: House }, { to: '/inventory', label: 'Inventory', icon: Boxes }, { to: '/orders', label: 'Orders', icon: ShoppingCart }, { to: '/operations', label: 'Operations', icon: ClipboardCheck }, { to: '/more', label: 'More', icon: Ellipsis }],
+  manager: [{ to: '/', label: 'Home', icon: House }, { to: '/inventory', label: 'Inventory', icon: Boxes }, { to: '/orders', label: 'Orders', icon: ShoppingCart }, { to: '/operations', label: 'Operations', icon: ClipboardCheck }, { to: '/preview', label: 'Preview', icon: Eye }, { to: '/more', label: 'More', icon: Ellipsis }],
   supervisor: [{ to: '/', label: 'Home', icon: House }, { to: '/orders/po', label: 'PO numbers', icon: Hash }, { to: '/inventory', label: 'Inventory', icon: Boxes }, { to: '/orders', label: 'Orders', icon: ShoppingCart }, { to: '/account', label: 'Account', icon: UserRound }],
   closer: [],
 }
 export const useNotifications = () => {
   const me = useMe()
-  return useQuery<AppNotification>(`notifications/${me.id}`, () => query(collection(db, 'notifications'), where('uid', '==', me.id), orderBy('createdAt', 'desc'), limit(60)))
+  // A preview must not show the manager's own alerts as if a closer would get them.
+  return useQuery<AppNotification>(preview.use() ? null : `notifications/${me.id}`, () => query(collection(db, 'notifications'), where('uid', '==', me.id), orderBy('createdAt', 'desc'), limit(60)))
 }
 
 export function SyncBadge() {
@@ -44,15 +46,20 @@ export function Shell() {
   // The longest match wins, so "PO numbers" does not also light up "Orders".
   const active = nav.filter((n) => (n.to === '/' ? pathname === '/' : pathname.startsWith(n.to))).sort((a, b) => b.to.length - a.to.length)[0]?.to
   const side = nav.length > 0
+  const as = preview.use()
 
   return (
-    <div className={cx('min-h-dvh', side && 'md:pl-60')}>
+    <div className={cx('min-h-dvh', side && 'md:pl-60')} style={{ '--head': `calc(${as ? '6.25rem' : '3.5rem'} + env(safe-area-inset-top))` } as CSSProperties}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-bg">Skip to content</a>
       {side && <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col gap-1 border-r border-line bg-panel p-4 md:flex">
         <div className="px-2 pt-1 pb-6"><Wordmark /></div>
         <nav aria-label="Main" className="space-y-1">{nav.map(({ to, label, icon: I }) => <NavLink key={to} to={to} aria-current={active === to ? 'page' : undefined} className={cx('flex min-h-11 items-center gap-3 rounded-xl px-3', active === to ? 'bg-accent/10 text-accent' : 'text-muted hover:text-ink')}><I size={20} aria-hidden />{label}</NavLink>)}</nav>
       </aside>}
       <header className="sticky top-0 z-20 border-b border-line/70 bg-bg pt-[env(safe-area-inset-top)]">
+        {as && <div role="region" aria-label="Preview" className="flex h-11 items-center gap-1 bg-accent px-3 text-sm text-bg md:justify-center">
+          <span className="mr-2 hidden sm:inline">Preview, nothing is saved:</span>
+          {(['closer', 'supervisor'] as const).map((r) => <button key={r} type="button" aria-pressed={as === r} onClick={() => { preview.set(r); void navigate('/') }} className={cx('min-h-9 rounded-full px-3', as === r ? 'bg-bg font-medium text-ink' : 'underline')}>{ROLE_LABEL[r]}</button>)}
+          <button type="button" className="ml-auto min-h-11 px-2 font-semibold underline md:ml-4" onClick={() => { preview.set(null); void navigate('/preview') }}>Exit preview</button></div>}
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-2 px-4">
           <span className={cx(side && 'md:hidden')}><Wordmark size={26} /></span>
           <span className="flex-1" />
@@ -66,8 +73,8 @@ export function Shell() {
       </header>
       <main id="main" className={cx('px-4 pt-5', side ? 'pb-40 md:pb-24' : 'pb-12')}><Outlet /></main>
       {me.role === 'manager' && <button type="button" onClick={() => openQuickTask()} aria-label="Add a task" className="fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 flex size-14 items-center justify-center rounded-full bg-accent text-bg shadow-lift md:right-8 md:bottom-8"><Plus size={26} aria-hidden /></button>}
-      {side && <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden">
-        {nav.map(({ to, label, icon: I }) => <NavLink key={to} to={to} aria-current={active === to ? 'page' : undefined} className={cx('flex min-h-16 flex-col items-center justify-center gap-1 text-xs', active === to ? 'text-accent' : 'text-muted')}><I size={22} aria-hidden />{label}</NavLink>)}
+      {side && <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden">
+        {nav.map(({ to, label, icon: I }) => <NavLink key={to} to={to} aria-current={active === to ? 'page' : undefined} className={cx('flex min-h-16 flex-col items-center justify-center gap-1', nav.length > 5 ? 'text-[11px]' : 'text-xs', active === to ? 'text-accent' : 'text-muted')}><I size={22} aria-hidden />{label}</NavLink>)}
       </nav>}
     </div>
   )

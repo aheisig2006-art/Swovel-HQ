@@ -4,6 +4,8 @@
 export interface Ts { toMillis(): number; toDate(): Date }
 
 export type Role = 'manager' | 'supervisor' | 'closer'
+/** What people see. The stored role names stay as they are, so permissions and old records are unaffected. */
+export const ROLE_LABEL: Record<Role, string> = { manager: 'Cafe Manager', supervisor: 'Bookstore Manager', closer: 'Closer' }
 export const ROLES: Role[] = ['manager', 'supervisor', 'closer']
 
 export interface StaffUser { email: string; name: string; role: Role; active: boolean; createdAt?: Ts }
@@ -142,7 +144,7 @@ export interface LowStockReport {
 export const WEEK_STATUSES = ['draft', 'ready', 'shared', 'submitted', 'awaiting', 'approved', 'po_received', 'completed'] as const
 export type WeekStatus = (typeof WEEK_STATUSES)[number]
 export const WEEK_STATUS_LABEL: Record<WeekStatus, string> = {
-  draft: 'Draft', ready: 'Ready for supervisor', shared: 'Shared with supervisor', submitted: 'Submitted to accounting',
+  draft: 'Draft', ready: 'Ready for Bookstore Manager', shared: 'Shared with Bookstore Manager', submitted: 'Submitted to accounting',
   awaiting: 'Awaiting approval', approved: 'Approved', po_received: 'PO numbers received', completed: 'Completed',
 }
 /** Lines can change only before the worksheet goes to accounting. */
@@ -250,11 +252,14 @@ export interface Task {
 }
 export const TASK_CATEGORIES = ['Maintenance', 'Administration', 'Employees', 'Ordering', 'Cleaning', 'Scheduling', 'Miscellaneous']
 
+/** A color a manager puts on a task so closers notice it. */
+export const HIGHLIGHTS = ['red', 'yellow', 'green', 'blue'] as const
+export type Highlight = (typeof HIGHLIGHTS)[number]
 export interface TemplateCategory { id: string; name: string }
-export interface TemplateItem { id: string; categoryId: string; title: string; instructions: string; /** Empty means every day. */ days: number[]; /** 1 to 12. Missing or empty means all year. */ months?: number[]; important?: boolean; active: boolean }
+export interface TemplateItem { id: string; categoryId: string; title: string; instructions: string; /** Empty means every day. */ days: number[]; /** 1 to 12. Missing or empty means all year. */ months?: number[]; highlight?: Highlight | null; active: boolean }
 export interface ChecklistTemplate { name: string; version: number; categories: TemplateCategory[]; items: TemplateItem[]; demo: boolean; updatedAt?: Ts }
 
-export interface ClosingItem { title: string; category: string; instructions: string; important?: boolean; sort: number }
+export interface ClosingItem { title: string; category: string; instructions: string; highlight?: Highlight | null; sort: number }
 export interface ItemProgress { state: 'todo' | 'done' | 'unable'; note: string; at: Ts | null; deviceAt: number; byUid: string }
 export interface Closing {
   date: string
@@ -265,6 +270,8 @@ export interface Closing {
   items: Record<string, ClosingItem>
   startedAt: Ts
   closingNotes: string
+  /** Sent to managers with Notify Manager while the close was in progress. */
+  messages?: { id: string; text: string; at: number }[]
   submittedAt?: Ts
   /** Frozen at sign-off. */
   progress?: Record<string, ItemProgress>
@@ -313,7 +320,7 @@ export interface TrainingRecord {
 
 export const NOTIFICATION_CATEGORIES = {
   worksheet: 'Weekly accounting worksheet', ordering: 'Supplier ordering reminders', po: 'Missing PO numbers',
-  overdue: 'Overdue orders', lowstock: 'Low-stock reports', closing: 'Closing checklist submitted',
+  overdue: 'Overdue orders', lowstock: 'Low-stock reports', closing: 'Closing checklist submitted', closer_message: 'Messages from the closer',
   missed_closing: 'Missing closing checklist', instruction: 'Manager instructions', task: 'My task reminders',
   training: 'Employee training reminders', test: 'Test notifications',
 } as const

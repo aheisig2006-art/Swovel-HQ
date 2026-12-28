@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore'
+import { collection, doc, serverTimestamp } from 'firebase/firestore'
+import { addDoc, updateDoc } from '../lib/write'
 import { quickDue } from '../../shared/tasks'
 import type { Product, Task } from '../../shared/types'
 import { db } from '../lib/firebase'

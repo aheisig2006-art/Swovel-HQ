@@ -42,7 +42,7 @@ export const closingActions = {
       const acks = ackSnap.docs.map((d) => d.data() as InstructionAck)
       const instructions = visibleInstructions(instructionSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Instruction) })), acks, actor.uid, input.date)
         .map((i) => ({ id: i.id, text: i.text, ackedAt: acks.filter((a) => a.instructionId === i.id).sort((a, b) => b.ackedAt.toMillis() - a.ackedAt.toMillis())[0]?.ackedAt ?? null }))
-      tx.update(ref, { status: 'submitted', submittedAt: now(), progress, doneCount: s.done, unableCount: s.unable, totalCount: s.total, instructions, notesHandled: !closing.closingNotes.trim() && !s.unable })
+      tx.update(ref, { status: 'submitted', submittedAt: now(), progress, doneCount: s.done, unableCount: s.unable, totalCount: s.total, instructions, notesHandled: !closing.closingNotes.trim() && !s.unable && (!closing.messages?.length || closing.notesHandled) })
       tx.update(db.doc(`closingDays/${input.date}`), { status: 'submitted' })
       return { ...s, notes: closing.closingNotes.trim() }
     })
@@ -51,6 +51,22 @@ export const closingActions = {
       title: `${actor.name} finished closing`,
       body: [`${formatDate(input.date)}: ${result.done} of ${result.total} done`, result.unable && `${result.unable} could not be completed`, result.notes && `Notes: ${result.notes.slice(0, 200)}`].filter(Boolean).join('. '),
     })
+    return {}
+  }),
+
+  /** Tells the managers something right away. The id makes a retry after a lost connection harmless. */
+  notifyManager: action(['closer', 'manager', 'supervisor'], z.object({ date, id: z.string().min(8).max(40), text: z.string().trim().min(1).max(500) }), async (actor, input) => {
+    await db.runTransaction(async (tx) => {
+      const ref = db.doc(`closings/${input.date}`)
+      const c = (await tx.get(ref)).data() as Closing | undefined
+      if (!c || c.closerUid !== actor.uid) throw fail('This checklist belongs to someone else.', 'permission-denied')
+      const messages = c.messages ?? []
+      if (messages.some((m) => m.id === input.id)) return
+      if (c.status !== 'in_progress') throw fail('This close is already signed off.')
+      if (messages.length >= 30) throw fail('That is a lot of messages for one night. Please call your manager instead.')
+      tx.update(ref, { messages: [...messages, { id: input.id, text: input.text, at: Date.now() }], notesHandled: false })
+    })
+    await notify(await uidsWithRole(['manager']), { key: `closer-message:${input.date}:${input.id}`, category: 'closer_message', link: `/operations/closing/${input.date}`, title: `Message from ${actor.name}`, body: input.text })
     return {}
   }),
 

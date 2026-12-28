@@ -57,7 +57,7 @@ export async function uidsWithRole(roles: Role[]): Promise<string[]> {
 /** Neutral wording for lock screens unless the person opted in to details. */
 const PRIVATE_TEXT: Record<NotificationCategory, string> = {
   worksheet: 'Weekly worksheet reminder', ordering: 'Ordering reminder', po: 'A PO number is needed', overdue: 'An order needs attention', lowstock: 'New low-stock report',
-  closing: 'Closing checklist submitted', missed_closing: 'Closing checklist needs attention', instruction: 'New note from your manager', task: 'Task reminder', training: 'Training reminder', test: 'Test notification',
+  closing: 'Closing checklist submitted', closer_message: 'Message from the closer', missed_closing: 'Closing checklist needs attention', instruction: 'New note from your manager', task: 'Task reminder', training: 'Training reminder', test: 'Test notification',
 }
 export interface Notice { key: string; category: NotificationCategory; title: string; body: string; link: string }
 

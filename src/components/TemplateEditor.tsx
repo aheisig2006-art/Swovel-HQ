@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
-import type { ChecklistTemplate, TemplateItem } from '../../shared/types'
+import { scheduleText } from '../../shared/closing'
+import { HIGHLIGHTS, type ChecklistTemplate, type Highlight, type TemplateItem } from '../../shared/types'
 import { toast } from '../lib/data'
 import { newId } from '../lib/format'
-import { Badge, Button, cx, DayPicker, Field, Empty, IconButton, Notice, SelectField, Sheet, TextField, Toggle } from './ui'
+import { Badge, Button, cx, DayPicker, Field, Empty, IconButton, Notice, SelectField, Sheet, TextField } from './ui'
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const when = (i: TemplateItem) => [i.days.map((d) => DAYS[d]).join(', '), (i.months ?? []).map((m) => MONTHS[m - 1]).join(', ')].filter(Boolean)
+const TINT: Record<Highlight, string> = { red: 'border-bad bg-bad/15', yellow: 'border-warn bg-warn/15', green: 'border-ok bg-ok/15', blue: 'border-accent-2 bg-accent-2/15' }
+const DOT: Record<Highlight, string> = { red: 'bg-bad', yellow: 'bg-warn', green: 'bg-ok', blue: 'bg-accent-2' }
+/** Row styling for a highlighted task, shared by the editor and the closer's list. */
+export const highlightClass = (h: Highlight | null | undefined) => h && cx('border-l-4', TINT[h])
 type Content = Pick<ChecklistTemplate, 'categories' | 'items'>
 function swap<T>(list: T[], a: number, b: number): T[] { const n = [...list];[n[a], n[b]] = [n[b], n[a]]; return n }
 
@@ -30,12 +33,12 @@ export function TemplateEditor({ template: t, onChange, days }: { template: Chec
       {cats.map((c, ci) => {
         const items = t.items.filter((i) => i.categoryId === c.id && i.active)
         return <section key={c.id} className="rounded-2xl border border-line bg-card">
-          <div className="flex items-center border-b border-line/70 pl-4"><h2 className="min-w-0 flex-1 py-2 font-medium break-words">{c.name}</h2>
+          <div className="flex items-center border-b border-line/70 pl-4"><h2 className="min-w-0 flex-1 py-2 text-[15px] font-semibold tracking-wide break-words uppercase">{c.name}</h2>
             <IconButton label={`Move ${c.name} up`} icon={ArrowUp} disabled={!ci} onClick={() => onChange({ items: t.items, categories: swap(cats, ci, ci - 1) })} /><IconButton label={`Move ${c.name} down`} icon={ArrowDown} disabled={ci === cats.length - 1} onClick={() => onChange({ items: t.items, categories: swap(cats, ci, ci + 1) })} />
             <Button variant="ghost" onClick={() => setCat({ id: c.id, name: c.name })}>Edit</Button></div>
           <ul className="divide-y divide-line/70">{items.map((i, n) => {
             const at = (x: TemplateItem) => t.items.findIndex((y) => y.id === x.id)
-            return <li key={i.id} className="flex items-center pl-4"><button type="button" onClick={() => setEdit(i)} className="min-h-14 min-w-0 flex-1 py-2 text-left"><span className="block break-words">{i.title}{!!i.important && <> <Badge tone="warn">Important</Badge></>}</span>{(i.instructions || when(i).length > 0) && <span className="block text-sm break-words text-muted">{[...when(i), i.instructions].filter(Boolean).join(' · ')}</span>}</button>
+            return <li key={i.id} className={cx('flex items-center pl-4', highlightClass(i.highlight))}><button type="button" onClick={() => setEdit(i)} className="min-h-14 min-w-0 flex-1 py-2 text-left"><span className="block break-words">{i.title}{i.highlight && <span className="sr-only"> (highlighted {i.highlight})</span>}</span>{(i.instructions || scheduleText(i)) && <span className="block text-sm break-words text-muted">{[scheduleText(i), i.instructions].filter(Boolean).join(' · ')}</span>}</button>
               <IconButton label={`Move ${i.title} up`} icon={ArrowUp} disabled={!n} onClick={() => onChange({ categories: cats, items: swap(t.items, at(i), at(items[n - 1])) })} /><IconButton label={`Move ${i.title} down`} icon={ArrowDown} disabled={n === items.length - 1} onClick={() => onChange({ categories: cats, items: swap(t.items, at(i), at(items[n + 1])) })} /></li>
           })}</ul>
           <div className="p-2"><Button variant="ghost" icon={Plus} onClick={() => setEdit({ id: newId(), categoryId: c.id, title: '', instructions: '', days: [], active: true })}>Add task</Button></div>
@@ -61,7 +64,7 @@ function ItemForm({ item, isNew, categories, days, onSave, onArchive, onClose }:
     {days && <><DayPicker label="Only on certain days" value={i.days} onChange={(d) => set({ ...i, days: d })} />{!i.days.length && <Badge>Every day</Badge>}
       <Field label="Only in certain months"><div className="grid grid-cols-6 gap-1.5">{MONTHS.map((m, n) => { const on = !!i.months?.includes(n + 1); return <button key={m} type="button" aria-pressed={on} onClick={() => set({ ...i, months: on ? i.months!.filter((x) => x !== n + 1) : [...(i.months ?? []), n + 1].sort((a, b) => a - b) })} className={cx('min-h-11 rounded-lg border text-xs', on ? 'border-accent bg-accent/15 text-accent' : 'border-line text-muted')}>{m}</button> })}</div></Field>
       {!i.months?.length && <Badge>All year</Badge>}
-      <Toggle label="Important" sub="Stands out on the closer's list." checked={!!i.important} onChange={(important) => set({ ...i, important })} /></>}
+      <Field label="Highlight for closers"><div role="radiogroup" aria-label="Highlight for closers" className="grid grid-cols-5 gap-1.5">{([null, ...HIGHLIGHTS] as const).map((h) => <button key={h ?? 'none'} type="button" role="radio" aria-checked={(i.highlight ?? null) === h} onClick={() => set({ ...i, highlight: h })} className={cx('flex min-h-14 flex-col items-center justify-center gap-1.5 rounded-lg border text-xs capitalize', (i.highlight ?? null) === h ? 'border-accent bg-accent/15 text-accent' : 'border-line text-muted')}><span aria-hidden className={cx('size-4 rounded-full', h ? DOT[h] : 'border border-muted')} />{h ?? 'None'}</button>)}</div></Field></>}
     <Button type="submit" variant="primary" big disabled={!i.title.trim()}>Save task</Button>
     {!isNew && <Button variant="danger" className="w-full" onClick={onArchive}>Archive task</Button>}
   </form></Sheet>

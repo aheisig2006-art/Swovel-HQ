@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closingDeadlineMs, closingSummary, isClosedDay, itemsForDate, visibleInstructions } from '../../shared/closing'
+import { closingDeadlineMs, closingSummary, isClosedDay, itemsForDate, scheduleText, visibleInstructions } from '../../shared/closing'
 import { parseCsv, toCsv } from '../../shared/csv'
 import { addDays, addMonths, businessDate, dayInWeek, localDate, startOfWeek, weekday, zonedToMs } from '../../shared/dates'
 import { DEFAULT_PURCHASING, DEFAULT_SHOP, INITIAL_SUPPLIERS } from '../../shared/defaults'
@@ -151,9 +151,11 @@ describe('closing', () => {
     expect(Object.keys(itemsForDate(t, '2027-01-04'))).toEqual(['a', 'b'])
     const items = itemsForDate(t, '2027-01-04')
     expect(Object.keys(itemsForDate(t, '2027-01-05'))).toEqual(['a'])
-    const summer = { ...t, items: [{ ...t.items[0], months: [4, 10], important: true }] }
+    const summer = { ...t, items: [{ ...t.items[0], months: [4, 10], highlight: 'red' as const }] }
     expect(['2027-03-31', '2027-04-01', '2027-10-31', '2027-11-01'].map((d) => Object.keys(itemsForDate(summer, d)).length)).toEqual([0, 1, 1, 0])
-    expect(itemsForDate(summer, '2027-04-01').a.important).toBe(true)
+    expect(itemsForDate(summer, '2027-04-01').a.highlight).toBe('red')
+    const says = (days: number[], months: number[], instructions = '') => scheduleText({ days, months, instructions })
+    expect([says([2, 5], []), says([2, 5], [], 'Tuesdays and Fridays, more as needed'), says([], [4, 5, 6, 7, 8, 9, 10]), says([], [4, 5, 6, 7, 8, 9, 10], 'April–October only'), says([1], [1, 12]), says([], [])]).toEqual(['Tuesdays and Fridays', '', 'April–October', '', 'Mondays · January, December', ''])
     expect(closingSummary(items, { a: { state: 'done', note: '' }, b: { state: 'unable', note: ' ' } }).remaining).toEqual(['b'])
     expect(closingSummary(items, { a: { state: 'done', note: '' }, b: { state: 'unable', note: 'Broken' } })).toMatchObject({ remaining: [], done: 1, unable: 1, percent: 100 })
   })

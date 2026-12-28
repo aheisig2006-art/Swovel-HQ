@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { ArrowDown, ArrowUp, Bell, Building2, Calculator, Database, Plus, Truck, UserRound, Users, X } from 'lucide-react'
-import { collection, deleteField, doc, getDocs, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
+import { collection, deleteField, doc, getDocs, query, where } from 'firebase/firestore'
+import { setDoc, updateDoc, writeBatch } from '../lib/write'
 import { addDays, DAY_NAMES, formatDate, formatTime } from '../../shared/dates'
 import { newSupplier } from '../../shared/defaults'
 import { formatCents, parsePrice } from '../../shared/money'
 import type { ApprovalTier, DayHours, Invite, Role, ShopSettings, StaffUser, Supplier, Weekday } from '../../shared/types'
+import { ROLE_LABEL } from '../../shared/types'
 import { db } from '../lib/firebase'
 import { call, save, toast, useBusy, useDocument, useQuery, type WithId } from '../lib/data'
 import { useMe, useShop } from '../lib/context'
@@ -30,7 +32,7 @@ export function More() {
   )
 }
 
-const ROLE_TEXT: Record<Role, string> = { manager: 'Manager: everything', supervisor: 'Supervisor: purchasing and inventory', closer: 'Closer: closing checklist only' }
+const ROLE_TEXT: Record<Role, string> = { manager: `${ROLE_LABEL.manager}: everything`, supervisor: `${ROLE_LABEL.supervisor}: purchasing and inventory`, closer: 'Closer: closing checklist only' }
 const roles = (Object.keys(ROLE_TEXT) as Role[]).map((value) => ({ value, label: ROLE_TEXT[value] })).reverse()
 export function People() {
   const me = useMe()
@@ -44,7 +46,7 @@ export function People() {
   return (
     <Page title="Employees" back="/more" actions={<Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>Invite</Button>}>
       <Status of={people}><List>{sorted.map((p) => <Row key={p.id} onClick={() => setEdit(p)} title={p.name} sub={p.email} right={p.active ? <Badge tone={p.role === 'manager' ? 'info' : 'mute'}>{owner.data?.ownerUid === p.id ? 'Owner' : ROLE_TEXT[p.role].split(':')[0]}</Badge> : <Badge tone="bad">Deactivated</Badge>} />)}</List></Status>
-      {pending.length > 0 && <section className="space-y-2"><Label>Waiting to join</Label><List>{pending.map((i) => <Row key={i.id} title={i.name} sub={`${i.email} · ${i.role}`} right={<Button variant="ghost" disabled={busy} onClick={() => void run(() => call('revokeInvite', { email: i.email }), 'Invitation cancelled')}>Cancel</Button>} />)}</List></section>}
+      {pending.length > 0 && <section className="space-y-2"><Label>Waiting to join</Label><List>{pending.map((i) => <Row key={i.id} title={i.name} sub={`${i.email} · ${ROLE_LABEL[i.role]}`} right={<Button variant="ghost" disabled={busy} onClick={() => void run(() => call('revokeInvite', { email: i.email }), 'Invitation cancelled')}>Cancel</Button>} />)}</List></section>}
       {adding && <InviteSheet onClose={() => setAdding(false)} />}
       {edit && <PersonSheet p={edit} self={edit.id === me.id} isOwner={owner.data?.ownerUid === edit.id} iOwn={owner.data?.ownerUid === me.id} onClose={() => setEdit(null)} />}
     </Page>

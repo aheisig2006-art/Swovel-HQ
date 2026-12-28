@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from '../../shared/types'
 import { getAuth } from 'firebase-admin/auth'
 import { z } from 'zod'
 import { DEFAULT_PURCHASING, DEFAULT_SHOP, INITIAL_SUPPLIERS } from '../../shared/defaults'
@@ -36,7 +37,7 @@ export async function claimAccess(auth: { uid: string; email?: string; emailVeri
     const who = inv.name || auth.name || email
     tx.create(userRef, { email, name: who, role: inv.role, active: true, createdAt: now() })
     tx.update(inviteRef, { status: 'accepted', acceptedAt: now() })
-    audit(tx, { uid: auth.uid, name: who }, { scope: 'admin', type: 'joined', summary: `${who} joined as ${inv.role}` })
+    audit(tx, { uid: auth.uid, name: who }, { scope: 'admin', type: 'joined', summary: `${who} joined as ${ROLE_LABEL[inv.role]}` })
     return { access: 'ok' }
   })
 }
@@ -47,7 +48,7 @@ export const peopleActions = {
     if (!(await db.collection('users').where('email', '==', email).limit(1).get()).empty) throw fail('That person already has an account. Edit them in the list instead.', 'already-exists')
     await db.runTransaction(async (tx) => {
       tx.set(db.doc(`invites/${email}`), { email, name: input.name, role: input.role, status: 'pending', createdAt: now() })
-      audit(tx, actor, { scope: 'admin', type: 'invite', summary: `Invited ${input.name} as ${input.role}` })
+      audit(tx, actor, { scope: 'admin', type: 'invite', summary: `Invited ${input.name} as ${ROLE_LABEL[input.role]}` })
     })
   }),
   revokeInvite: action(['manager'], z.object({ email: z.string().max(200) }), async (actor, { email }) => {
@@ -69,7 +70,7 @@ export const peopleActions = {
       if (losesAccess && owner.data()?.ownerUid === uid) throw fail('This person is the owner. Transfer ownership first.')
       if (losesAccess && uid === actor.uid) throw fail('You cannot remove your own manager access.')
       tx.update(ref, change)
-      const what = [change.role && change.role !== u.role && `role changed to ${change.role}`, change.active === false && 'deactivated', change.active === true && !u.active && 'reactivated', change.name && change.name !== u.name && `renamed to ${change.name}`].filter(Boolean).join(', ')
+      const what = [change.role && change.role !== u.role && `role changed to ${ROLE_LABEL[change.role]}`, change.active === false && 'deactivated', change.active === true && !u.active && 'reactivated', change.name && change.name !== u.name && `renamed to ${change.name}`].filter(Boolean).join(', ')
       if (what) audit(tx, actor, { scope: 'admin', type: 'staff', summary: `${u.name}: ${what}` })
     })
     if (change.active === false) await getAuth().revokeRefreshTokens(uid).catch(() => undefined)

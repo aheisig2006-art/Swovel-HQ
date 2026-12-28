@@ -95,7 +95,7 @@ await step('prepare the weekly worksheet', async () => {
   const [pdf] = await Promise.all([mgr.waitForEvent('download'), button(mgr, 'Download PDF').click()])
   if (SHOTS) await pdf.saveAs(`${SHOTS}/worksheet.pdf`)
   check(pdf.suggestedFilename().endsWith('-DRAFT.pdf'), 'draft PDF should be labeled')
-  await button(mgr, 'Share with supervisor').click(); await button(mgr, 'Mark as submitted to accounting').click(); await look(mgr, '11-submit'); await button(mgr, 'Yes, continue').click()
+  await button(mgr, 'Share with Bookstore Manager').click(); await button(mgr, 'Mark as submitted to accounting').click(); await look(mgr, '11-submit'); await button(mgr, 'Yes, continue').click()
   await mgr.getByText('This worksheet is locked').waitFor(); await look(mgr, '12-worksheet-locked')
 })
 const sup = (current = await person('sam@example.test'))
@@ -133,6 +133,7 @@ await step('closer finishes the night, partly offline', async () => {
   await clo.getByLabel('More options for Sample: Sweep the floor').click(); await clo.getByLabel(/reason it could not/).fill('Broom is missing'); await look(clo, '33-unable'); await button(clo, 'Unable to complete').click()
   for (const t of ['Clean the espresso machine', 'Wipe down the counters', 'Take out the trash', 'Lock the doors']) await clo.getByText(`Sample: ${t}`).click()
   await clo.getByLabel('Notes for tomorrow').fill('Oat milk is nearly gone')
+  await button(clo, 'Notify Manager').click(); await button(clo, 'We are out of').click(); await clo.getByLabel('What should they know?').pressSequentially('whole milk'); await look(clo, '36-notify'); await button(clo, 'Send now').click(); await clo.getByText(/^Sent .*We are out of whole milk/).waitFor()
   await button(clo, 'Report low stock').click(); await clo.getByLabel('Search products').fill('oat'); await clo.getByRole('button', { name: 'Sample Oat Milk', exact: true }).click(); await clo.getByRole('radio', { name: 'Low stock' }).click(); await look(clo, '34-report'); await button(clo, 'Send report').click()
   await button(clo, 'Sign Off and Complete Close').click(); await clo.getByText('Ready to sign off?').waitFor(); await look(clo, '35-sign-off')
   await clo.getByRole('dialog').getByRole('button', { name: 'Sign Off and Complete Close' }).click(); await clo.getByText("Tonight's close is complete").waitFor()
@@ -145,13 +146,33 @@ current = mgr
 await step('manager sees the result', async () => {
   await go(mgr, '/'); await mgr.getByText('Oat milk is nearly gone').waitFor(); await mgr.getByText('Reported by', { exact: false }).or(mgr.getByText('Casey,')).first().waitFor(); await look(mgr, '16-dashboard')
   if (SHOTS) await mgr.screenshot({ path: `${SHOTS}/16-dashboard-full.png`, fullPage: true })
-  await mgr.getByRole('link', { name: /^Notifications/ }).click(); await mgr.getByText('Casey finished closing').click(); await mgr.getByText('Broom is missing').waitFor(); await look(mgr, '17-closing-record')
+  await mgr.getByRole('link', { name: /^Notifications/ }).click(); await mgr.getByText('Casey finished closing').click(); await mgr.getByText('Broom is missing').waitFor(); await mgr.getByText('We are out of whole milk').waitFor(); await look(mgr, '17-closing-record')
   await go(mgr, '/operations/history'); await mgr.getByRole('link', { name: /Completed with exceptions/ }).waitFor(); await look(mgr, '18-history')
 })
 await step('training and settings', async () => {
   await go(mgr, '/operations/training'); await button(mgr, 'New trainee').click(); await mgr.getByLabel('Employee name').fill('Jordan'); await button(mgr, 'Start training').click()
   await mgr.getByText('Sample: Steam milk').click(); await mgr.getByRole('radio', { name: 'Independently verified' }).click(); await look(mgr, '19-training-item'); await button(mgr, 'Done').click(); await mgr.getByText('25%', { exact: true }).waitFor(); await look(mgr, '40-training')
   for (const [path, text, shot] of [['/operations/template', 'Closing checklist', '41-template'], ['/more/business', 'Business hours', '42-business'], ['/more/purchasing', 'Accounting approvals', '43-purchasing'], ['/more/suppliers/urm', 'Ordering schedule', '44-supplier'], ['/account', 'Send a test', '45-account'], ['/tasks', 'My tasks', '46-tasks'], ['/orders', 'Order history', '47-orders'], ['/inventory/product/new', 'Add a product', '48-new-product'], ['/inventory/reports', 'Sample Oat Milk', '49-reports']]) { await go(mgr, path); await mgr.getByText(text).first().waitFor(); await look(mgr, shot) }
+})
+await step('manager highlights a task', async () => {
+  await go(mgr, '/operations/template'); await mgr.getByText('Sample: Sweep the floor').click(); await mgr.getByRole('radio', { name: 'red' }).click(); await look(mgr, '51-highlight'); await button(mgr, 'Save task').click(); await mgr.getByText('(highlighted red)').waitFor({ state: 'attached' }); await look(mgr, '52-template-red')
+})
+await step('preview shows other roles and saves nothing', async () => {
+  // Every document except the clock-driven ones, before and after.
+  const dump = async () => { const out = {}; for (const c of ['closings', 'closingDays', 'notifications', 'lowStockReports', 'instructionAcks', 'orders', 'weeks', 'products', 'counts', 'userPrefs', 'users']) { const r = await fetch(`http://127.0.0.1:8080/v1/projects/demo-swovel/databases/(default)/documents/${c}?pageSize=300`, { headers: { Authorization: 'Bearer owner' } }); out[c] = (await r.json()).documents?.map((d) => d.name + d.updateTime).sort() } return JSON.stringify(out) }
+  await mgr.waitForTimeout(800); const before = await dump(); check(before.includes('closings/'), 'the before and after check should see records')
+  await mgr.getByRole('link', { name: 'Preview' }).last().click(); await mgr.getByText('nobody is notified').waitFor(); await look(mgr, '53-preview')
+  await mgr.getByText('Your real closing checklist').click(); await button(mgr, "Start tonight's close").click(); await mgr.getByText('0 of 7 done').waitFor(); await look(mgr, '54-preview-closer')
+  check(!(await mgr.getByRole('button', { name: 'Add a task' }).count()), 'closer preview must not show manager tools')
+  for (const t of ['Empty the knock box', 'Wipe tables', 'Sweep the floor', 'Clean the espresso machine', 'Wipe down the counters', 'Take out the trash', 'Lock the doors']) await mgr.getByText(`Sample: ${t}`).click()
+  await button(mgr, 'Notify Manager').click(); await mgr.getByLabel('What should they know?').fill('Trying it out'); await button(mgr, 'Send now').click(); await mgr.getByText(/^Sent .*Trying it out/).waitFor()
+  await button(mgr, 'Report low stock').click(); await mgr.getByRole('button', { name: 'Sample Oat Milk', exact: true }).click(); await mgr.getByRole('radio', { name: 'Low stock' }).click(); await button(mgr, 'Send report').click(); await mgr.getByText('nothing was saved or sent').waitFor()
+  await button(mgr, 'Sign Off and Complete Close').click(); await mgr.getByRole('dialog').getByRole('button', { name: 'Sign Off and Complete Close' }).click(); await mgr.getByText("Tonight's close is complete").waitFor()
+  await go(mgr, '/account'); await button(mgr, 'Sign out').click(); await mgr.waitForTimeout(400); await mgr.getByText('Sample Closer').waitFor()
+  await button(mgr, 'Bookstore Manager').click(); await mgr.getByText('Combined estimated total').first().waitFor(); await look(mgr, '55-preview-bookstore')
+  await go(mgr, '/orders/po'); await mgr.waitForTimeout(400); await look(mgr, '56-preview-po'); await go(mgr, '/more/people'); await mgr.waitForTimeout(300); check(new globalThis.URL(mgr.url()).pathname === '/', 'preview must keep manager pages closed')
+  await mgr.waitForTimeout(800); check((await dump()) === before, 'a preview must not change any record')
+  await button(mgr, 'Exit preview').click(); await mgr.getByText('nobody is notified').waitFor(); await go(mgr, '/'); await button(mgr, 'Add a task').waitFor()
 })
 await step('tablet and desktop layouts', async () => {
   for (const [w, h, name] of [[820, 1100, 'tablet'], [1360, 850, 'desktop']]) { await mgr.setViewportSize({ width: w, height: h }); for (const [path, text] of [['/', 'Good '], [`/orders/week/${week}`, 'Combined estimated total']]) { await go(mgr, path); await mgr.getByText(text).first().waitFor(); await look(mgr, `50-${name}-${path === '/' ? 'home' : 'worksheet'}`) } }

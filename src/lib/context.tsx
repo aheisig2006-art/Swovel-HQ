@@ -6,6 +6,7 @@ import { businessDate, localDate, startOfWeek } from '../../shared/dates'
 import type { Product, ProductPurchasing, PurchasingSettings, ShopSettings, StaffUser, Supplier, UserPrefs } from '../../shared/types'
 import { auth, db } from './firebase'
 import { call, sync, useDocument, useQuery, watchLeftoverWrites, type WithId } from './data'
+import { preview } from './preview'
 import { forgetDevice } from './push'
 
 export type Access = 'loading' | 'signed-out' | 'none' | 'inactive' | 'offline' | 'ok'
@@ -20,6 +21,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0)
   useEffect(() => onAuthStateChanged(auth, (u) => { setUser(u); setClaim(null); if (u) watchLeftoverWrites(); else if (localStorage.getItem(WIPE)) void wipeOfflineCopy() }), [])
   const me = useDocument<StaffUser>(user ? `users/${user.uid}` : null)
+  const as = preview.use()
+  const shown = useMemo(() => (as && me.data?.active && me.data.role === 'manager' ? { ...me.data, role: as, name: as === 'closer' ? 'Sample Closer' : 'Bookstore Manager' } : me.data), [as, me.data])
   const missing = !!user && !me.loading && !me.data
   useEffect(() => {
     if (!missing) return
@@ -30,7 +33,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [missing, attempt])
 
   const access: Access = user === undefined ? 'loading' : !user ? 'signed-out' : me.data ? (me.data.active ? 'ok' : 'inactive') : (claim ?? 'loading')
-  return <SessionContext value={{ access, user: user ?? null, me: me.data, retry: () => setAttempt((n) => n + 1) }}>{children}</SessionContext>
+  return <SessionContext value={{ access, user: user ?? null, me: shown, retry: () => setAttempt((n) => n + 1) }}>{children}</SessionContext>
 }
 
 const WIPE = 'swovel-wipe'

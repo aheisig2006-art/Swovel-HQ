@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { doc, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
-import { NOTIFICATION_CATEGORIES, type NotificationCategory, type Role, type UserPrefs } from '../../shared/types'
+import { doc, serverTimestamp } from 'firebase/firestore'
+import { setDoc, updateDoc, writeBatch } from '../lib/write'
+import { NOTIFICATION_CATEGORIES, ROLE_LABEL, type NotificationCategory, type Role, type UserPrefs } from '../../shared/types'
 import { db } from '../lib/firebase'
 import { call, save, useBusy } from '../lib/data'
 import { hasUnsynced, signOut, useMe, useShop } from '../lib/context'
 import { ago } from '../lib/format'
+import { preview, PREVIEW_BLOCKED } from '../lib/preview'
 import { install, useInstall } from '../lib/install'
 import { enablePush, forgetDevice, isIos, pushState, type PushState } from '../lib/push'
 import { useNotifications } from '../app/Shell'
@@ -36,19 +38,21 @@ const PUSH_TEXT: Record<PushState, { title: string; body: string; tone: 'ok' | '
   unsupported: { title: 'Not available in this browser', body: 'Everything still shows up under the bell in the app.', tone: 'warn' },
 }
 const FOR: Record<Role, NotificationCategory[]> = {
-  manager: ['ordering', 'overdue', 'po', 'worksheet', 'lowstock', 'closing', 'missed_closing', 'task', 'training'], supervisor: ['po'], closer: ['instruction'],
+  manager: ['ordering', 'overdue', 'po', 'worksheet', 'lowstock', 'closing', 'closer_message', 'missed_closing', 'task', 'training'], supervisor: ['po'], closer: ['instruction'],
 }
 export function Account() {
   const me = useMe()
   const { prefs } = useShop()
   const [push, setPush] = useState(pushState), [leaving, setLeaving] = useState(false)
-  const { busy, run } = useBusy()
+  const { busy, run: runLive } = useBusy()
+  // These act on the manager's own device and sign-in, not through the guarded write functions.
+  const run = (fn: () => Promise<unknown>, done?: string) => runLive(async () => { if (preview.get()) throw new Error(PREVIEW_BLOCKED); await fn() }, done)
   const { way, installed } = useInstall()
   const up = (f: Partial<UserPrefs>) => save(setDoc(doc(db, 'userPrefs', me.id), f, { merge: true }))
   const t = PUSH_TEXT[push]
   return (
     <Page title="Account" back={me.role === 'manager' ? '/more' : '/'}>
-      <div className="flex items-center gap-3 rounded-2xl border border-line bg-card p-4"><div className="min-w-0 flex-1"><p className="font-medium">{me.name}</p><p className="text-sm break-all text-muted">{me.email}</p></div><Badge tone="info">{me.role[0].toUpperCase() + me.role.slice(1)}</Badge></div>
+      <div className="flex items-center gap-3 rounded-2xl border border-line bg-card p-4"><div className="min-w-0 flex-1"><p className="font-medium">{me.name}</p><p className="text-sm break-all text-muted">{me.email}</p></div><Badge tone="info">{ROLE_LABEL[me.role]}</Badge></div>
       <Section title="Notifications"><div className="space-y-4">
         <Notice tone={t.tone} title={t.title} action={<>{push === 'off' && <Button variant="primary" busy={busy} onClick={() => void run(async () => setPush(await enablePush()))}>Turn on</Button>}<Button busy={busy} onClick={() => void run(() => call('sendTestNotification'), 'Test sent. Check the bell and this device.')}>Send a test</Button>{push === 'on' && <Button variant="ghost" onClick={() => void run(async () => { await forgetDevice(); setPush(pushState()) })}>Turn off here</Button>}</>}>{t.body}</Notice>
         <div className="divide-y divide-line/70">{FOR[me.role].map((c) => <Toggle key={c} label={NOTIFICATION_CATEGORIES[c]} checked={!prefs.pushOff.includes(c)} onChange={(on) => up({ pushOff: on ? prefs.pushOff.filter((x) => x !== c) : [...prefs.pushOff, c] })} />)}

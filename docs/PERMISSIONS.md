@@ -1,5 +1,9 @@
 # Permissions
 
+On screen the roles are called **Cafe Manager** (`manager`), **Bookstore Manager** (`supervisor`) and **Closer** (`closer`). Only the labels differ; the stored names are the ones in backticks.
+
+**Preview** (managers only) shows the app as another role. It is a display change in the manager's own session: `src/lib/write.ts` drops every database write and `call()` refuses every server action while it is on. Pages must import write functions from `src/lib/write.ts`, never from `firebase/firestore`. It shows the screens, not the access rules, which the rule tests cover.
+
 Enforced twice: `firestore.rules` for direct reads and writes, and a role check on every action in `functions/src`. Hidden buttons are a convenience, not the protection. Tests: `tests/emulator/`.
 
 | | Manager | Supervisor | Closer |

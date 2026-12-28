@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ArrowDown, ArrowUp, ClipboardList, Clock, History, Plus, Settings, TriangleAlert } from 'lucide-react'
-import { collection, doc, limit, orderBy, query, updateDoc, where, writeBatch } from 'firebase/firestore'
+import { collection, doc, limit, orderBy, query, where } from 'firebase/firestore'
+import { updateDoc, writeBatch } from '../lib/write'
 import { parsePrice, parseQty, priceToInput } from '../../shared/money'
 import { freshness, orderIdFor, plural, stockLevel } from '../../shared/purchasing'
 import type { LowStockReport, StockMovement } from '../../shared/types'
@@ -189,7 +190,7 @@ function ProductForm({ p, onDone }: { p?: FullProduct; onDone?: () => void }) {
       <Toggle label="Add to every weekly worksheet" checked={f.weekly} onChange={up('weekly')} />
       <div className="grid grid-cols-2 gap-3"><TextField label="Category" value={f.category} onChange={up('category')} list="cats" maxLength={60} /><TextField label="Where it is kept" value={f.location} onChange={up('location')} list="locs" maxLength={60} /></div>
       <TextField label="Product code" value={f.code} onChange={up('code')} maxLength={60} />
-      <TextField label="Notes" value={f.notes} onChange={up('notes')} multiline maxLength={1000} hint="Managers and supervisors can see this." />
+      <TextField label="Notes" value={f.notes} onChange={up('notes')} multiline maxLength={1000} hint="Closers cannot see this." />
       <datalist id="units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist><datalist id="cats">{opts('category').map((u) => <option key={u} value={u} />)}</datalist><datalist id="locs">{opts('location').map((u) => <option key={u} value={u} />)}</datalist>
       {error && <p role="alert" className="text-bad">{error}</p>}
       <div className="flex gap-3">{onDone && <Button className="flex-1" onClick={onDone}>Cancel</Button>}<Button type="submit" variant="primary" className="flex-1">Save product</Button></div>

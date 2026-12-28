@@ -1,4 +1,4 @@
-import type { ChecklistTemplate, ClosingItem, Instruction, InstructionAck, ItemProgress, ShopSettings } from './types'
+import type { ChecklistTemplate, ClosingItem, Instruction, InstructionAck, ItemProgress, ShopSettings, TemplateItem } from './types'
 import { addDays, weekday, zonedToMs } from './dates'
 
 export function isClosedDay(date: string, s: ShopSettings): boolean {
@@ -15,6 +15,16 @@ export function closingDeadlineMs(date: string, s: ShopSettings): number | null 
   return zonedToMs(day, close, s.timezone) + s.closingGraceMinutes * 60_000
 }
 
+const DAY = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays']
+const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+/** Describes when a task shows, leaving out anything its own instructions already say. */
+export function scheduleText(i: Pick<TemplateItem, 'days' | 'months' | 'instructions'>): string {
+  const names = i.days.map((d) => DAY[d]), m = i.months ?? []
+  const inRow = m.length > 2 && m.every((x, n) => !n || x === m[n - 1] + 1)
+  return [names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0], inRow ? `${MONTH[m[0] - 1]}–${MONTH[m.at(-1)! - 1]}` : m.map((x) => MONTH[x - 1]).join(', ')]
+    .filter((t) => t && !i.instructions.toLowerCase().includes(t.toLowerCase())).join(' · ')
+}
+
 export function itemsForDate(t: ChecklistTemplate, date: string): Record<string, ClosingItem> {
   const day = weekday(date), month = Number(date.slice(5, 7))
   const out: Record<string, ClosingItem> = {}
@@ -22,7 +32,7 @@ export function itemsForDate(t: ChecklistTemplate, date: string): Record<string,
   for (const c of t.categories)
     for (const i of t.items)
       if (i.categoryId === c.id && i.active && (!i.days.length || i.days.includes(day)) && (!i.months?.length || i.months.includes(month)))
-        out[i.id] = { title: i.title, category: c.name, instructions: i.instructions, important: !!i.important, sort: sort++ }
+        out[i.id] = { title: i.title, category: c.name, instructions: i.instructions, highlight: i.highlight ?? null, sort: sort++ }
   return out
 }
 

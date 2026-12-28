@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ChevronLeft, ChevronRight, ClipboardCheck, ClipboardList, GraduationCap, MessageSquareText, Moon, Plus } from 'lucide-react'
-import { addDoc, collection, doc, increment, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore'
+import { collection, doc, increment, limit, orderBy, query, serverTimestamp, Timestamp, where } from 'firebase/firestore'
+import { addDoc, setDoc, updateDoc } from '../lib/write'
 import { closingDeadlineMs, closingSummary, isClosedDay } from '../../shared/closing'
 import { addDays, addMonths, DAY_NAMES, formatDate, weekday } from '../../shared/dates'
 import type { ChecklistTemplate, Closing, Instruction, InstructionAck, InstructionMode, ItemProgress, ShopSettings, StaffUser } from '../../shared/types'
@@ -89,13 +90,15 @@ export function ClosingRecord() {
   const sum = closingSummary(c.items, progress), info = DAY_STATUS[dayStatus(date, c, s.shop, s.now)]
   const items = Object.entries(c.items).map(([id, i]) => ({ id, ...i, p: progress[id] })).sort((a, b) => a.sort - b.sort)
   const unable = items.filter((i) => i.p?.state === 'unable'), done = items.filter((i) => i.p?.state === 'done'), left = items.filter((i) => sum.remaining.includes(i.id))
-  const attention = c.status === 'submitted' && !c.notesHandled
+  const messages = c.messages ?? []
+  const attention = !c.notesHandled && (c.status === 'submitted' || messages.length > 0)
   return (
     <Page title={title} back="/operations/history" sub={c.closerName} actions={<Badge tone={info.tone}>{info.label}</Badge>}>
       {c.sampleTemplate && <Notice tone="warn">This night used the sample checklist.</Notice>}
       <Card><dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">{[['Started', stamp(c.startedAt, s.shop.timezone)], ['Signed off', c.submittedAt ? stamp(c.submittedAt, s.shop.timezone) : 'Not yet'], ['Accounted for', `${sum.percent}%`], ['Done', `${sum.done} of ${sum.total}`]].map(([k, v]) => <div key={k}><dt className="text-sm text-muted">{k}</dt><dd>{v}</dd></div>)}</dl><p className="mt-3 border-t border-line/70 pt-3 text-sm break-all text-muted">{c.closerEmail} · Checklist version {c.templateVersion}</p></Card>
+      {messages.length > 0 && <Notice title="Messages to you"><ul className="space-y-1.5">{messages.map((m) => <li key={m.id} className="break-words whitespace-pre-wrap">{m.text} <span className="text-sm text-muted">{clock(Timestamp.fromMillis(m.at), s.shop.timezone)}</span></li>)}</ul></Notice>}
       {c.closingNotes && <Notice title="Notes for tomorrow"><p className="break-words whitespace-pre-wrap">{c.closingNotes}</p></Notice>}
-      {(c.closingNotes || attention) && <div className="flex flex-wrap gap-3"><Button variant="outline" onClick={() => openQuickTask({ title: '', description: [c.closingNotes, ...unable.map((i) => `${i.title}: ${i.p!.note}`)].filter(Boolean).join('\n'), source: { type: 'closing', id: date } }, () => save(updateDoc(doc(db, 'closings', date), { notesHandled: true })))}>Make a task from this</Button>{attention && <Button onClick={() => { save(updateDoc(doc(db, 'closings', date), { notesHandled: true })); toast('Marked as handled') }}>Handled</Button>}</div>}
+      {(c.closingNotes || attention) && <div className="flex flex-wrap gap-3"><Button variant="outline" onClick={() => openQuickTask({ title: '', description: [...messages.map((m) => m.text), c.closingNotes, ...unable.map((i) => `${i.title}: ${i.p!.note}`)].filter(Boolean).join('\n'), source: { type: 'closing', id: date } }, () => save(updateDoc(doc(db, 'closings', date), { notesHandled: true })))}>Make a task from this</Button>{attention && <Button onClick={() => { save(updateDoc(doc(db, 'closings', date), { notesHandled: true })); toast('Marked as handled') }}>Handled</Button>}</div>}
       {unable.length > 0 && <Section title="Could not be completed" count={unable.length} tone="warn"><ul className="space-y-3">{unable.map((i) => <li key={i.id}>{i.title}<span className="block text-warn">{i.p!.note}</span></li>)}</ul></Section>}
       {left.length > 0 && <Section title="Not finished" count={left.length}><ul className="space-y-2">{left.map((i) => <li key={i.id}>{i.title}</li>)}</ul></Section>}
       <Section title="Completed" count={done.length} tone="ok" open={false}><ul className="space-y-2">{done.map((i) => <li key={i.id} className="flex justify-between gap-3"><span>{i.title}{i.p!.note && <span className="block text-sm text-muted">{i.p!.note}</span>}</span><span className="shrink-0 text-sm text-muted">{clock(i.p!.at, s.shop.timezone)}</span></li>)}</ul></Section>

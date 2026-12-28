@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react'
 import { AlarmClock, FileText, GraduationCap, Hash, PackageX } from 'lucide-react'
-import { collection, doc, limit, orderBy, query, updateDoc } from 'firebase/firestore'
+import { collection, doc, limit, orderBy, query } from 'firebase/firestore'
+import { updateDoc } from '../lib/write'
 import { closingDeadlineMs } from '../../shared/closing'
 import { addDays, formatDate, formatTime, localTime } from '../../shared/dates'
 import { freshness, missingPo, orderDisplay, stockLevel } from '../../shared/purchasing'
@@ -48,7 +49,7 @@ export function Dashboard() {
   const open = reports.data.filter(unresolved)
   const active = s.products.filter((p) => p.active)
   const stale = active.filter((p) => freshness(p, s.now, s.purchasing.staleAfterDays) !== 'fresh'), low = active.filter((p) => ['low', 'out'].includes(stockLevel(p)))
-  const last = closings.data.find((c) => c.status === 'submitted'), attention = closings.data.filter((c) => c.status === 'submitted' && !c.notesHandled)
+  const last = closings.data.find((c) => c.status === 'submitted'), attention = closings.data.filter((c) => !c.notesHandled && (c.status === 'submitted' || !!c.messages?.length))
   const tonight = closings.data.find((c) => c.date === s.tonight)
   const hour = Number(localTime(s.now, tz).slice(0, 2))
   const failed = [tasks, reports, orders, week, training, closings].find((x) => x.error)
@@ -65,7 +66,7 @@ export function Dashboard() {
       </Section>
       {open.length > 0 && <Section title="Low-stock reports" count={open.length} tone="warn"><div className="space-y-3">{open.slice(0, 5).map((r) => <ReportCard key={r.id} r={r} manager />)}{open.length > 5 && <LinkButton to="/inventory/reports">See all {open.length}</LinkButton>}</div></Section>}
       {attention.length > 0 && <Section title="Closing notes to look at" count={attention.length} tone="warn"><div className="-mx-4 -my-3 divide-y divide-line/70">{attention.map((c) => <div key={c.id} className="px-4 py-3">
-        <p className="font-medium">{dayLabel(c.date, s.today)}, {c.closerName}</p>{c.closingNotes && <p className="mt-1 break-words whitespace-pre-wrap">{c.closingNotes}</p>}{!!c.unableCount && <p className="mt-1 text-sm text-warn">{c.unableCount} could not be completed</p>}
+        <p className="font-medium">{dayLabel(c.date, s.today)}, {c.closerName}</p>{c.messages?.map((m) => <p key={m.id} className="mt-1 break-words whitespace-pre-wrap">{m.text}</p>)}{c.closingNotes && <p className="mt-1 break-words whitespace-pre-wrap">{c.closingNotes}</p>}{!!c.unableCount && <p className="mt-1 text-sm text-warn">{c.unableCount} could not be completed</p>}
         <div className="mt-2 flex gap-2"><LinkButton to={`/operations/closing/${c.date}`}>Open</LinkButton><Button variant="ghost" onClick={() => save(updateDoc(doc(db, 'closings', c.id), { notesHandled: true }))}>Handled</Button></div></div>)}</div></Section>}
       {(upcoming.length > 0 || paperwork) && <Section title="Coming up"><div className="-mx-4 -my-3 divide-y divide-line/70">
         {paperwork && <Row to={`/orders/week/${s.weekStart}`} icon={FileText} title="Weekly worksheet" sub={WEEK_STATUS_LABEL[week.data!.status]} />}{upcoming.map((u) => <div key={u.key}>{u.row}</div>)}</div></Section>}
