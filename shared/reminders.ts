@@ -1,5 +1,5 @@
 import type { NotificationCategory, PurchasingSettings, ShopSettings, Supplier, SupplierOrder, TrainingRecord, Week } from './types'
-import { addDays, formatDate, formatTime, localDate, weekday, zonedToMs } from './dates'
+import { addDays, formatDate, formatTime, localDate, spanText, weekday, zonedToMs } from './dates'
 import { closingDeadlineMs, isClosedDay } from './closing'
 import { missingPo } from './purchasing'
 
@@ -30,6 +30,15 @@ export function dueReminders(c: ReminderContext): Reminder[] {
   const out: Reminder[] = []
   const justDue = (ms: number) => c.now >= ms && c.now - ms < WINDOW
 
+  // On the last open day before a break, name every order the break swallows, while there is still time to act.
+  const inBreak = (d: string) => c.shop.closures[d]?.type === 'closed' && [-1, 1].some((n) => c.shop.closures[addDays(d, n)]?.type === 'closed')
+  if (!isClosedDay(today, c.shop) && justDue(zonedToMs(today, MORNING, tz))) {
+    const off: string[] = []
+    for (let d = addDays(today, 1); isClosedDay(d, c.shop) && off.length < 200; d = addDays(d, 1)) off.push(d)
+    const missed = off.some(inBreak) ? off.flatMap((d) => Object.values(c.suppliers).filter((s) => s.active && s.orderDay === weekday(d)).map((s) => `${s.name} (${formatDate(d)})`)) : []
+    if (missed.length) out.push({ key: `break:${off[0]}`, category: 'ordering', to: 'managers', link: '/orders', title: 'Orders to handle before the break', body: `The shop is closed ${spanText(off[0], off.at(-1)!)}. Order early or skip: ${missed.slice(0, 6).join(', ')}${missed.length > 6 ? ' and more' : ''}.` })
+  }
+
   for (const [id, o] of Object.entries(c.orders)) {
     const s = c.suppliers[o.supplierId]
     if (!s?.active || o.status !== 'open') continue
@@ -38,7 +47,7 @@ export function dueReminders(c: ReminderContext): Reminder[] {
     const dayBefore = zonedToMs(addDays(o.orderDate, -1), first, tz)
 
     if (isClosedDay(o.orderDate, c.shop)) {
-      if (justDue(dayBefore))
+      if (!inBreak(o.orderDate) && justDue(dayBefore))
         out.push({ key: `order-closed:${id}:${o.orderDate}`, category: 'ordering', to: 'managers', link, title: `${s.name} order falls on a closed day`, body: `The shop is closed ${formatDate(o.orderDate)}. Place the order early, move its date, or skip it.` })
       continue
     }

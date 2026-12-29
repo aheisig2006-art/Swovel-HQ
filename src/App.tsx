@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
-import type { Role } from '../shared/types'
+import { ROLES, type Role } from '../shared/types'
 import { ErrorBoundary } from './app/ErrorBoundary'
 import { Overlays } from './app/overlays'
 import { Shell } from './app/Shell'
@@ -14,26 +14,26 @@ import { Gate } from './pages/Gate'
 // Closers only download the closing checklist; management screens load on demand.
 const page = <T extends object>(load: () => Promise<T>, name: keyof T) => lazy(async () => ({ default: (await load())[name] as ComponentType }))
 const dashboard = () => import('./pages/Dashboard'), tasks = () => import('./pages/Tasks'), inventory = () => import('./pages/Inventory'), counting = () => import('./pages/Counting')
-const orders = () => import('./pages/Orders'), worksheet = () => import('./pages/Worksheet'), closing = () => import('./pages/ClosingAdmin'), training = () => import('./pages/Training'), more = () => import('./pages/More'), account = () => import('./pages/Account')
+const orders = () => import('./pages/Orders'), worksheet = () => import('./pages/Worksheet'), closing = () => import('./pages/ClosingAdmin'), training = () => import('./pages/Training'), more = () => import('./pages/More'), account = () => import('./pages/Account'), files = () => import('./pages/Files')
 
-const Dashboard = page(dashboard, 'Dashboard'), SupervisorHome = page(() => import('./pages/SupervisorHome'), 'SupervisorHome')
+const FilesHome = page(files, 'FilesHome'), Dashboard = page(dashboard, 'Dashboard'), SupervisorHome = page(() => import('./pages/SupervisorHome'), 'SupervisorHome')
 function Home() {
   const { role } = useMe()
-  return role === 'closer' ? <CloserHome /> : role === 'supervisor' ? <SupervisorHome /> : <Dashboard />
+  return role === 'employee' ? <FilesHome /> : role === 'closer' ? <CloserHome /> : role === 'supervisor' ? <SupervisorHome /> : <Dashboard />
 }
 /** Convenience only. Firestore rules and Cloud Functions are what actually enforce access. */
 function Only({ roles, children }: { roles: Role[]; children: ReactNode }) {
   return roles.includes(useMe().role) ? children : <Navigate to="/" replace />
 }
 const guard = (roles: Role[], routes: [string, ComponentType][]) => routes.map(([path, C]) => ({ path, element: <Only roles={roles}><C /></Only> }))
-const M: Role[] = ['manager'], MS: Role[] = ['manager', 'supervisor'], ALL: Role[] = ['manager', 'supervisor', 'closer']
+const M: Role[] = ['manager'], MS: Role[] = ['manager', 'supervisor'], ALL: Role[] = ROLES
 
 const router = createBrowserRouter([{
   element: <Shell />,
   errorElement: <ErrorBoundary><Broken /></ErrorBoundary>,
   children: [
     { path: '/', element: <Home /> },
-    ...guard(ALL, [['/notifications', page(account, 'Notifications')], ['/account', page(account, 'Account')]]),
+    ...guard(ALL, [['/notifications', page(account, 'Notifications')], ['/account', page(account, 'Account')], ['/files', FilesHome], ['/files/:id', page(files, 'FilePage')]]),
     ...guard(MS, [
       ['/inventory', page(inventory, 'InventoryHome')], ['/inventory/supplier/:id', page(inventory, 'SupplierPage')], ['/inventory/product/:id', page(inventory, 'ProductPage')],
       ['/inventory/reports', page(inventory, 'Reports')], ['/inventory/history', page(inventory, 'StockHistory')],
@@ -42,6 +42,7 @@ const router = createBrowserRouter([{
       ['/orders/week/:week', page(worksheet, 'Worksheet')],
     ]),
     ...guard(M, [
+      ['/files/new', page(files, 'FileEditor')], ['/files/:id/edit', page(files, 'FileEditor')],
       ['/preview', page(() => import('./pages/Preview'), 'Preview')], ['/close', CloserHome], ['/tasks', page(tasks, 'Tasks')], ['/tasks/:id', page(tasks, 'Tasks')],
       ['/operations', page(closing, 'Operations')], ['/operations/history', page(closing, 'ClosingHistory')], ['/operations/closing/:date', page(closing, 'ClosingRecord')],
       ['/operations/instructions', page(closing, 'Instructions')], ['/operations/template', page(closing, 'ClosingTemplate')],

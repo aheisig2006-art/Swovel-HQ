@@ -1,7 +1,7 @@
 # Exports, backups and recovery
 
 ## From the app
-More > Import, export and sample data offers CSV files and a **Full backup (JSON)**. The backup holds private notes and employee records, so store it privately. It is a readable copy: **the app has no button to restore it.** Another manager's private tasks are not included.
+More > Import, export and sample data offers CSV files and a **Full backup (JSON)**. The backup holds private notes and employee records, so store it privately. It is a readable copy: **the app has no button to restore it.** Another manager's private tasks and the photos in Files are not included.
 
 ## Automatic backups (recommended after the Blaze upgrade)
 ```bash

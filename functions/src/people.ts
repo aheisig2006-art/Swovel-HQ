@@ -5,7 +5,7 @@ import { DEFAULT_PURCHASING, DEFAULT_SHOP, INITIAL_SUPPLIERS } from '../../share
 import type { Invite, StaffUser } from '../../shared/types'
 import { action, audit, db, fail, now } from './core'
 
-const role = z.enum(['manager', 'supervisor', 'closer'])
+const role = z.enum(['manager', 'supervisor', 'closer', 'employee'])
 const name = z.string().trim().min(1).max(80)
 const emailOf = (e: string) => e.trim().toLowerCase()
 

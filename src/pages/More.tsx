@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { ArrowDown, ArrowUp, Bell, Building2, Calculator, Database, Plus, Truck, UserRound, Users, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bell, Building2, Calculator, Database, Eye, Plus, Truck, UserRound, Users, X } from 'lucide-react'
 import { collection, deleteField, doc, getDocs, query, where } from 'firebase/firestore'
 import { setDoc, updateDoc, writeBatch } from '../lib/write'
-import { addDays, DAY_NAMES, formatDate, formatTime } from '../../shared/dates'
+import { addDays, datesBetween, DAY_NAMES, daysBetween, formatDate, formatTime, spanText, weekday } from '../../shared/dates'
+import { closureBlocks } from '../../shared/closing'
 import { newSupplier } from '../../shared/defaults'
 import { formatCents, parsePrice } from '../../shared/money'
 import type { ApprovalTier, DayHours, Invite, Role, ShopSettings, StaffUser, Supplier, Weekday } from '../../shared/types'
@@ -28,11 +29,12 @@ export function More() {
       <Row to="/account" icon={Bell} title="Notification preferences" />
       <Row to="/more/data" icon={Database} title="Import, export and sample data" />
       <Row to="/account" icon={UserRound} title="My account" />
+      <div className="md:hidden"><Row to="/preview" icon={Eye} title="Preview" sub="See the app the way other people see it" /></div>
     </List></Page>
   )
 }
 
-const ROLE_TEXT: Record<Role, string> = { manager: `${ROLE_LABEL.manager}: everything`, supervisor: `${ROLE_LABEL.supervisor}: purchasing and inventory`, closer: 'Closer: closing checklist only' }
+const ROLE_TEXT: Record<Role, string> = { manager: `${ROLE_LABEL.manager}: everything`, supervisor: `${ROLE_LABEL.supervisor}: purchasing and inventory`, closer: 'Closer: closing checklist and files', employee: 'Employee: files only' }
 const roles = (Object.keys(ROLE_TEXT) as Role[]).map((value) => ({ value, label: ROLE_TEXT[value] })).reverse()
 export function People() {
   const me = useMe()
@@ -117,7 +119,12 @@ export function Business() {
   const day = (d: number, f: Partial<DayHours>) => up({ hours: { ...s.shop.hours, [d]: { ...s.shop.hours[d], ...f } } })
   const ready = Object.values(s.shop.hours).every((h) => h.closed || h.close)
   const [date, setDate] = useState(''), [type, setType] = useState<'closed' | 'adjusted'>('closed'), [close, setClose] = useState(''), [note, setNote] = useState('')
-  const closures = Object.entries(s.shop.closures).filter(([d]) => d >= addDays(s.today, -30)).sort()
+  const [last, setLast] = useState('')
+  const closures = closureBlocks(s.shop.closures).filter((c) => c.end >= addDays(s.today, -30))
+  const end = last || date, wrong = !!date && end < date ? 'The last day is before the first day.' : !!date && daysBetween(date, end) > 180 ? 'That is more than six months. Check the dates.' : ''
+  const dates = date && !wrong ? datesBetween(date, end) : []
+  const orders = type === 'closed' ? s.suppliers.filter((x) => x.active).flatMap((x) => dates.filter((d) => weekday(d) === x.orderDay).map((d) => `${x.name} on ${formatDate(d)}`)) : []
+  const addClosure = () => { up({ closures: Object.fromEntries(dates.map((d) => [d, { type, ...(type === 'adjusted' && { close }), note }])) }); toast(`${spanText(date, end)} added`); setDate(''); setLast(''); setNote('') }
   return (
     <Page title="Business settings" back="/more" sub="Changes save as you go.">
       <Section title="Business hours"><div className="space-y-3">
@@ -128,12 +135,14 @@ export function Business() {
         <SelectField label="Alert me if nothing is submitted" value={s.shop.closingGraceMinutes} onChange={(closingGraceMinutes) => up({ closingGraceMinutes })} options={[30, 60, 90, 120, 180, 240].map((m) => ({ value: m, label: `${m < 60 ? `${m} minutes` : `${m / 60} hour${m === 60 ? '' : 's'}`} after closing` }))} />
         <SelectField label="A new business day starts at" value={s.shop.dayRolloverHour} onChange={(dayRolloverHour) => up({ dayRolloverHour })} options={[2, 3, 4, 5].map((h) => ({ value: h, label: `${h}:00 AM` }))} hint="A checklist finished after midnight still counts for the night before." /></div></Section>
       <Section title="Holidays and closures"><div className="space-y-4">
-        {closures.map(([d, c]) => <div key={d} className="flex items-center gap-2"><span className="flex-1">{formatDate(d)}<span className="block text-sm text-muted">{c.type === 'closed' ? 'Closed' : `Closes at ${formatTime(c.close!)}`}{c.note && ` · ${c.note}`}</span></span><IconButton label={`Remove ${formatDate(d)}`} icon={X} onClick={() => save(updateDoc(doc(db, 'settings/shop'), { [`closures.${d}`]: deleteField() }))} /></div>)}
+        {closures.map((c) => <div key={c.start} className="flex items-center gap-2"><span className="flex-1">{spanText(c.start, c.end)}{c.days > 1 && <span className="text-muted"> · {c.days} days</span>}<span className="block text-sm text-muted">{c.type === 'closed' ? 'Closed' : `Closes at ${formatTime(c.close!)}`}{c.note && ` · ${c.note}`}</span></span><IconButton label={`Remove ${spanText(c.start, c.end)}`} icon={X} onClick={() => save(updateDoc(doc(db, 'settings/shop'), Object.fromEntries(datesBetween(c.start, c.end).map((d) => [`closures.${d}`, deleteField()]))))} /></div>)}
         <Chips label="Type" value={type} onChange={setType} options={[{ value: 'closed', label: 'Closed all day' }, { value: 'adjusted', label: 'Different hours' }]} />
-        <div className="grid grid-cols-2 gap-3"><TextField label="Date" type="date" value={date} onChange={setDate} />{type === 'adjusted' && <TextField label="Closes at" type="time" value={close} onChange={setClose} />}</div>
-        <TextField label="Note (optional)" value={note} onChange={setNote} maxLength={100} />
-        <Button disabled={!date || (type === 'adjusted' && !close)} onClick={() => { up({ closures: { ...s.shop.closures, [date]: { type, ...(type === 'adjusted' && { close }), note } } }); setDate(''); setNote('') }}>Add date</Button>
-        <p className="text-sm text-muted">No closing checklist is expected on closed days. If an order falls on one, you are told the day before.</p>
+        <div className="grid grid-cols-2 gap-3"><TextField label="First day" type="date" value={date} onChange={setDate} /><TextField label="Last day" type="date" min={date} value={last} onChange={setLast} hint="Leave empty for one day." />{type === 'adjusted' && <TextField label="Closes at" type="time" value={close} onChange={setClose} />}</div>
+        {wrong && <p role="alert" className="text-sm text-bad">{wrong}</p>}
+        <TextField label="Note (optional)" value={note} onChange={setNote} maxLength={100} placeholder="Christmas break" />
+        {orders.length > 0 && <Notice tone="warn" title={orders.length === 1 ? 'An order falls in this time' : `${orders.length} orders fall in this time`}>{orders.slice(0, 6).join(', ')}{orders.length > 6 && ', and more'}. Order early or skip them.</Notice>}
+        <Button disabled={!dates.length || (type === 'adjusted' && !close)} onClick={addClosure}>{dates.length > 1 ? `Add ${dates.length} days` : 'Add day'}</Button>
+        <p className="text-sm text-muted">No closing checklist is expected on closed days. If orders fall on them, you get a reminder on the last open day before.</p>
       </div></Section>
       <Section title="Shop details" open={false}><div className="space-y-4"><AutoText label="Shop name" multiline={false} value={s.shop.name} onSave={(name) => name.trim() && up({ name })} /><SelectField label="Time zone" value={s.shop.timezone} onChange={(timezone) => up({ timezone })} options={['America/Los_Angeles', 'America/Denver', 'America/Phoenix', 'America/Chicago', 'America/New_York', 'America/Anchorage', 'Pacific/Honolulu'].map((v) => ({ value: v, label: v.split('/')[1].replace('_', ' ') }))} /></div></Section>
     </Page>
@@ -170,7 +179,7 @@ export function PurchasingRules() {
   )
 }
 
-const BACKUP = ['users', 'invites', 'settings/shop', 'settings/purchasing', 'suppliers', 'products', 'productPurchasing', 'stockMovements', 'counts', 'lowStockReports', 'weeks', 'orders', 'deliveries', 'closingTemplates', 'closings', 'closingDays', 'instructions', 'instructionAcks', 'trainingTemplates', 'trainingRecords', 'audit']
+const BACKUP = ['users', 'invites', 'settings/shop', 'settings/purchasing', 'suppliers', 'products', 'productPurchasing', 'stockMovements', 'counts', 'lowStockReports', 'weeks', 'orders', 'deliveries', 'closingTemplates', 'closings', 'closingDays', 'instructions', 'instructionAcks', 'trainingTemplates', 'trainingRecords', 'audit', 'files']
 export function DataTools() {
   const me = useMe()
   const s = useShop()

@@ -3,6 +3,7 @@ import { onAuthStateChanged, signOut as fbSignOut, type User } from 'firebase/au
 import { clearIndexedDbPersistence, collection, terminate } from 'firebase/firestore'
 import { DEFAULT_PREFS, DEFAULT_PURCHASING, DEFAULT_SHOP } from '../../shared/defaults'
 import { businessDate, localDate, startOfWeek } from '../../shared/dates'
+import { ROLE_LABEL } from '../../shared/types'
 import type { Product, ProductPurchasing, PurchasingSettings, ShopSettings, StaffUser, Supplier, UserPrefs } from '../../shared/types'
 import { auth, db } from './firebase'
 import { call, sync, useDocument, useQuery, watchLeftoverWrites, type WithId } from './data'
@@ -22,7 +23,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => onAuthStateChanged(auth, (u) => { setUser(u); setClaim(null); if (u) watchLeftoverWrites(); else if (localStorage.getItem(WIPE)) void wipeOfflineCopy() }), [])
   const me = useDocument<StaffUser>(user ? `users/${user.uid}` : null)
   const as = preview.use()
-  const shown = useMemo(() => (as && me.data?.active && me.data.role === 'manager' ? { ...me.data, role: as, name: as === 'closer' ? 'Sample Closer' : 'Bookstore Manager' } : me.data), [as, me.data])
+  const shown = useMemo(() => (as && me.data?.active && me.data.role === 'manager' ? { ...me.data, role: as, name: `Sample ${ROLE_LABEL[as]}` } : me.data), [as, me.data])
   const missing = !!user && !me.loading && !me.data
   useEffect(() => {
     if (!missing) return
@@ -75,7 +76,7 @@ export const useShop = () => useContext(ShopContext)!
 
 export function ShopProvider({ children }: { children: ReactNode }) {
   const me = useMe()
-  const buys = me.role !== 'closer'
+  const buys = me.role === 'manager' || me.role === 'supervisor'
   const now = useNow()
   const shopDoc = useDocument<ShopSettings>('settings/shop')
   const buyDoc = useDocument<PurchasingSettings>(buys ? 'settings/purchasing' : null)

@@ -6,6 +6,8 @@ service cloud.firestore {
   match /databases/{db}/documents {
     function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
     function staff() { return request.auth != null && exists(/databases/$(db)/documents/users/$(request.auth.uid)) && me().active == true; }
+    // The basic Employee role reads shared files and nothing else about the shop.
+    function crew() { return staff() && me().role in ['manager', 'supervisor', 'closer']; }
     function manager() { return staff() && me().role == 'manager'; }
     function purchasing() { return staff() && me().role in ['manager', 'supervisor']; }
     function onlyChanges(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
@@ -38,7 +40,7 @@ service cloud.firestore {
     // Products hold no prices. Quantities and count stamps change only through Cloud Functions.
     match /products/{id} {
       function stockFields() { return ['qty', 'lastCountedAt', 'lastCountedByName', 'qtyChangedAt', 'lastChangeType']; }
-      allow read: if staff();
+      allow read: if crew();
       allow create: if manager() && request.resource.data.qty == null && request.resource.data.lastCountedAt == null && !('priceE4' in request.resource.data);
       allow update: if manager() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(stockFields()) && !('priceE4' in request.resource.data);
     }
@@ -57,8 +59,8 @@ service cloud.firestore {
     }
 
     match /lowStockReports/{id} {
-      allow read: if purchasing() || (staff() && resource.data.byUid == request.auth.uid);
-      allow create: if staff()
+      allow read: if purchasing() || (crew() && resource.data.byUid == request.auth.uid);
+      allow create: if crew()
         && request.resource.data.keys().hasOnly(['productId', 'productName', 'supplierId', 'level', 'estimate', 'notes', 'byUid', 'byName', 'createdAt', 'status'])
         && request.resource.data.byUid == request.auth.uid && request.resource.data.byName == me().name
         && request.resource.data.createdAt == request.time && request.resource.data.status == 'open'
@@ -94,16 +96,16 @@ service cloud.firestore {
     }
 
     match /closingTemplates/{id} { allow read, create, update: if manager(); }
-    match /closingDays/{date} { allow read: if staff(); }
+    match /closingDays/{date} { allow read: if crew(); }
     match /closings/{date} {
-      function mine() { return staff() && resource.data.closerUid == request.auth.uid; }
+      function mine() { return crew() && resource.data.closerUid == request.auth.uid; }
       allow read: if manager() || mine();
       allow update: if (mine() && resource.data.status == 'in_progress' && onlyChanges(['closingNotes']) && shortText(request.resource.data.closingNotes, 5000))
         || (manager() && onlyChanges(['notesHandled']));
       match /progress/{item} {
         function closing() { return get(/databases/$(db)/documents/closings/$(date)).data; }
-        allow read: if manager() || (staff() && closing().closerUid == request.auth.uid);
-        allow create, update: if staff() && closing().closerUid == request.auth.uid && closing().status == 'in_progress'
+        allow read: if manager() || (crew() && closing().closerUid == request.auth.uid);
+        allow create, update: if crew() && closing().closerUid == request.auth.uid && closing().status == 'in_progress'
           && item in closing().items
           && request.resource.data.keys().hasOnly(['state', 'note', 'at', 'deviceAt', 'byUid'])
           && request.resource.data.byUid == request.auth.uid && request.resource.data.at == request.time
@@ -114,12 +116,12 @@ service cloud.firestore {
 
     // An employee-specific note is visible to its manager and that employee only.
     match /instructions/{id} {
-      allow read: if manager() || (staff() && (resource.data.audience == 'all' || resource.data.targetUid == request.auth.uid));
+      allow read: if manager() || (crew() && (resource.data.audience == 'all' || resource.data.targetUid == request.auth.uid));
       allow create, update: if manager();
     }
     match /instructionAcks/{id} {
-      allow read: if manager() || (staff() && resource.data.uid == request.auth.uid);
-      allow create: if staff() && request.resource.data.keys().hasOnly(['instructionId', 'uid', 'name', 'date', 'ackedAt'])
+      allow read: if manager() || (crew() && resource.data.uid == request.auth.uid);
+      allow create: if crew() && request.resource.data.keys().hasOnly(['instructionId', 'uid', 'name', 'date', 'ackedAt'])
         && request.resource.data.uid == request.auth.uid && request.resource.data.name == me().name
         && request.resource.data.ackedAt == request.time
         && id == request.resource.data.instructionId + '_' + request.auth.uid + '_' + request.resource.data.date
@@ -129,6 +131,23 @@ service cloud.firestore {
 
     match /trainingTemplates/{id} { allow read, create, update: if manager(); }
     match /trainingRecords/{id} { allow read, create, update: if manager(); }
+
+    // Reference pages. `readers` is the list of roles that may open the file and its photos.
+    match /files/{id} {
+      function shape(d) {
+        return d.keys().hasOnly(['title', 'section', 'audience', 'readers', 'body', 'photos', 'active', 'updatedAt', 'updatedByName'])
+          && shortText(d.title, 120) && d.title.size() > 0 && shortText(d.section, 60) && shortText(d.body, 50000)
+          && d.photos is list && d.photos.size() <= 30 && d.active is bool
+          && d.audience in ['everyone', 'closers', 'managers', 'manager'] && d.readers is list && 'manager' in d.readers;
+      }
+      allow read: if manager() || (staff() && me().role in resource.data.readers);
+      allow create, update: if manager() && shape(request.resource.data);
+      match /photos/{photo} {
+        allow get: if manager() || staff() && me().role in get(/databases/$(db)/documents/files/$(id)).data.readers;
+        allow create: if manager() && request.resource.data.keys().hasOnly(['data']) && request.resource.data.data is bytes && request.resource.data.data.size() <= 1000000;
+        allow delete: if manager();
+      }
+    }
 
     match /notifications/{id} {
       allow read: if staff() && resource.data.uid == request.auth.uid;

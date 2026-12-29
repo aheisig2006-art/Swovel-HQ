@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { assertFails as no, assertSucceeds as ok, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, type Firestore } from 'firebase/firestore'
+import { readersOf, type Audience } from '../../shared/files'
+import { Bytes, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, type Firestore } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 
 setLogLevel('silent')
 let env: RulesTestEnvironment
 const as = (uid: string) => env.authenticatedContext(uid).firestore() as unknown as Firestore
-const PEOPLE: Record<string, [string, boolean]> = { mgr: ['manager', true], mgr2: ['manager', true], sup: ['supervisor', true], clo: ['closer', true], clo2: ['closer', true], gone: ['manager', false] }
+const PEOPLE: Record<string, [string, boolean]> = { mgr: ['manager', true], mgr2: ['manager', true], sup: ['supervisor', true], clo: ['closer', true], clo2: ['closer', true], emp: ['employee', true], gone: ['manager', false] }
+const FILE = (audience: Audience, active = true) => ({ title: 'T', section: 'S', body: '', audience, readers: readersOf(audience, active), photos: [], active, updatedAt: null, updatedByName: 'mgr' })
 const line = { name: 'Milk', qty: 1 }
 
 beforeAll(async () => { env = await initializeTestEnvironment({ projectId: 'rules-swovel', firestore: { rules: readFileSync('firestore.rules', 'utf8') } }) })
@@ -27,12 +29,13 @@ beforeEach(async () => {
       put('tasks/mine', { ownerUid: 'mgr', sharedWith: [], title: 'secret', status: 'open' }), put('tasks/shared', { ownerUid: 'mgr', sharedWith: ['mgr2'], title: 'shared', status: 'open' }),
       put('closings/tonight', { closerUid: 'clo', status: 'in_progress', items: { a: {}, b: {} }, closingNotes: '' }), put('closings/past', { closerUid: 'clo', status: 'submitted', items: { a: {} }, closingNotes: '' }), put('closingDays/tonight', { closerUid: 'clo' }), put('closingTemplates/main', { items: [] }),
       put('instructions/all', { audience: 'all', targetUid: null, active: true }), put('instructions/private', { audience: 'user', targetUid: 'clo', active: true }), put('instructionAcks/z', { uid: 'clo' }),
-      put('lowStockReports/r', { byUid: 'clo', status: 'open' }), put('trainingRecords/t', { employeeName: 'x' }), put('trainingTemplates/t', {}), put('notifications/n', { uid: 'clo', title: 'hi', readAt: null }), put('userPrefs/clo', {}),
+      put('lowStockReports/r', { byUid: 'clo', status: 'open' }), put('trainingRecords/t', { employeeName: 'x' }), put('trainingTemplates/t', {}), put('files/all', FILE('everyone')), put('files/all/photos/p', { data: Bytes.fromUint8Array(new Uint8Array(3)) }), put('files/close', FILE('closers')), put('files/both', FILE('managers')), put('files/mgr', FILE('manager')), put('files/mgr/photos/p', { data: Bytes.fromUint8Array(new Uint8Array(3)) }), put('files/old', FILE('everyone', false)),
+      put('notifications/n', { uid: 'clo', title: 'hi', readAt: null }), put('userPrefs/clo', {}),
     ])
   })
 })
 const read = (uid: string, path: string) => getDoc(doc(as(uid), path))
-const EVERYTHING = ['settings/shop', 'settings/purchasing', 'settings/ownership', 'suppliers/urm', 'products/p', 'productPurchasing/p', 'stockMovements/m', 'counts/open', 'weeks/draft', 'weeks/sent/revisions/1', 'orders/open', 'deliveries/d', 'audit/buy', 'audit/staff', 'tasks/mine', 'closings/tonight', 'closingDays/tonight', 'closingTemplates/main', 'instructions/all', 'instructions/private', 'instructionAcks/z', 'lowStockReports/r', 'trainingRecords/t', 'trainingTemplates/t', 'notifications/n', 'invites/x@example.test', 'users/mgr', 'userPrefs/clo']
+const EVERYTHING = ['settings/shop', 'settings/purchasing', 'settings/ownership', 'suppliers/urm', 'products/p', 'productPurchasing/p', 'stockMovements/m', 'counts/open', 'weeks/draft', 'weeks/sent/revisions/1', 'orders/open', 'deliveries/d', 'audit/buy', 'audit/staff', 'tasks/mine', 'closings/tonight', 'closingDays/tonight', 'closingTemplates/main', 'instructions/all', 'instructions/private', 'instructionAcks/z', 'lowStockReports/r', 'trainingRecords/t', 'trainingTemplates/t', 'notifications/n', 'invites/x@example.test', 'users/mgr', 'userPrefs/clo', 'files/all', 'files/all/photos/p', 'files/close', 'files/both', 'files/mgr', 'files/mgr/photos/p', 'files/old']
 
 describe('who can get in', () => {
   it('refuses signed-out, uninvited and deactivated people everywhere', async () => {
@@ -49,12 +52,23 @@ describe('who can get in', () => {
 })
 describe('role boundaries', () => {
   const allowed: Record<string, string[]> = {
-    sup: ['settings/shop', 'settings/purchasing', 'suppliers/urm', 'products/p', 'productPurchasing/p', 'stockMovements/m', 'counts/open', 'weeks/draft', 'weeks/sent/revisions/1', 'orders/open', 'deliveries/d', 'audit/buy', 'closingDays/tonight', 'instructions/all', 'lowStockReports/r'],
-    clo: ['settings/shop', 'products/p', 'closings/tonight', 'closingDays/tonight', 'instructions/all', 'instructions/private', 'instructionAcks/z', 'lowStockReports/r', 'notifications/n', 'userPrefs/clo'],
+    sup: ['settings/shop', 'settings/purchasing', 'suppliers/urm', 'products/p', 'productPurchasing/p', 'stockMovements/m', 'counts/open', 'weeks/draft', 'weeks/sent/revisions/1', 'orders/open', 'deliveries/d', 'audit/buy', 'closingDays/tonight', 'instructions/all', 'lowStockReports/r', 'files/all', 'files/all/photos/p', 'files/close', 'files/both'],
+    emp: ['settings/shop', 'files/all', 'files/all/photos/p'],
+    clo: ['settings/shop', 'products/p', 'closings/tonight', 'closingDays/tonight', 'instructions/all', 'instructions/private', 'instructionAcks/z', 'lowStockReports/r', 'notifications/n', 'userPrefs/clo', 'files/all', 'files/all/photos/p', 'files/close'],
     mgr: EVERYTHING.filter((p) => !['notifications/n', 'userPrefs/clo'].includes(p)),
   }
   for (const [uid, paths] of Object.entries(allowed)) it(`${uid} reads exactly what the role allows`, async () => {
     for (const p of EVERYTHING) await (paths.includes(p) ? ok(read(uid, p)) : no(read(uid, p))).catch(() => { throw new Error(`${uid} ${p}: expected ${paths.includes(p) ? 'allow' : 'deny'}`) })
+  })
+  it('lists only files shared with the role, and lets only managers change them', async () => {
+    const list = (uid: string, role: string) => getDocs(query(collection(as(uid), 'files'), where('readers', 'array-contains', role)))
+    await ok(list('emp', 'employee')); await ok(list('clo', 'closer')); await ok(list('mgr', 'manager')); await ok(list('mgr', 'employee')); await no(list('emp', 'closer')); await no(list('clo', 'manager')); await no(list('stranger', 'employee')); await no(getDocs(collection(as('emp'), 'files')))
+    for (const uid of ['emp', 'clo', 'sup']) { await no(updateDoc(doc(as(uid), 'files/all'), { body: 'x' })); await no(setDoc(doc(as(uid), 'files/new'), FILE('everyone'))); await no(deleteDoc(doc(as(uid), 'files/all/photos/p'))) }
+    await ok(setDoc(doc(as('mgr'), 'files/new'), FILE('managers'))); await no(updateDoc(doc(as('mgr'), 'files/all'), { readers: ['employee'] })); await no(setDoc(doc(as('mgr'), 'files/new/photos/x'), { data: 'text' })); await ok(setDoc(doc(as('mgr'), 'files/new/photos/x'), { data: Bytes.fromUint8Array(new Uint8Array(9)) }))
+  })
+  it('keeps the Employee role out of closing and stock', async () => {
+    await no(setDoc(doc(as('emp'), 'lowStockReports/e'), { productId: null, productName: 'Milk', supplierId: null, level: 'low', estimate: '', notes: '', byUid: 'emp', byName: 'emp', createdAt: serverTimestamp(), status: 'open' }))
+    for (const c of ['users', 'products', 'orders', 'instructions', 'closings', 'lowStockReports']) await no(getDocs(collection(as('emp'), c)))
   })
   it('keeps closers out of every management list', async () => {
     for (const c of ['users', 'orders', 'weeks', 'productPurchasing', 'suppliers', 'closings', 'instructions', 'trainingRecords', 'tasks', 'audit', 'lowStockReports']) await no(getDocs(collection(as('clo'), c)))

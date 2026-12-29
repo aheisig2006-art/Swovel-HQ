@@ -42,7 +42,7 @@ const PUSH_TEXT: Record<PushState, { title: string; body: string; tone: 'ok' | '
   unsupported: { title: 'Not available in this browser', body: 'Everything still shows up under the bell in the app.', tone: 'warn' },
 }
 const FOR: Record<Role, NotificationCategory[]> = {
-  manager: ['ordering', 'overdue', 'po', 'worksheet', 'lowstock', 'closing', 'closer_message', 'missed_closing', 'task', 'training'], supervisor: ['po'], closer: ['instruction'],
+  manager: ['ordering', 'overdue', 'po', 'worksheet', 'lowstock', 'closing', 'closer_message', 'missed_closing', 'task', 'training'], supervisor: ['po'], closer: ['instruction'], employee: [],
 }
 export function Account() {
   const me = useMe()
@@ -66,12 +66,12 @@ export function Account() {
   return (
     <Page title="Account" back={me.role === 'manager' ? '/more' : '/'}>
       <div className="flex items-center gap-3 rounded-2xl border border-line bg-card p-4"><div className="min-w-0 flex-1"><p className="font-medium">{me.name}</p><p className="text-sm break-all text-muted">{me.email}</p></div><Badge tone="info">{ROLE_LABEL[me.role]}</Badge></div>
-      <Section title="Notifications"><div className="space-y-4">
+      {FOR[me.role].length > 0 && <Section title="Notifications"><div className="space-y-4">
         <Notice tone={t.tone} title={t.title} action={<>{push === 'off' && <Button variant="primary" busy={busy} onClick={() => void run(async () => setPush(await enablePush()))}>Turn on</Button>}{me.role === 'manager' && <Button busy={busy} onClick={() => void run(test)}>Send a test</Button>}{push === 'on' && <Button variant="ghost" onClick={() => void run(async () => { await forgetDevice(); setPush(pushState()) })}>Turn off here</Button>}</>}>{t.body}</Notice>
         <div className="divide-y divide-line/70">{FOR[me.role].map((c) => <Toggle key={c} label={NOTIFICATION_CATEGORIES[c]} checked={!prefs.pushOff.includes(c)} onChange={(on) => up({ pushOff: on ? prefs.pushOff.filter((x) => x !== c) : [...prefs.pushOff, c] })} />)}
           <Toggle label="Show details on the lock screen" sub="Off keeps names and notes private. You only see what kind of alert it is." checked={prefs.showDetails} onChange={(showDetails) => up({ showDetails })} /></div>
         <p className="text-sm text-muted">These switches control alerts on your devices. Everything still appears under the bell.</p>
-      </div></Section>
+      </div></Section>}
       {!installed && <Section title="Install the app">{way === 'button' ? <><p className="mb-3 text-muted">Get its own icon and window, like any other app.</p><Button variant="primary" onClick={() => void install()}>Install Swovel HQ</Button></>
         : <ol className="list-decimal space-y-1.5 pl-5">{isIos() ? <><li>Tap Share in your browser.</li><li>Tap Add to Home Screen.</li></> : <><li>Open your browser menu.</li><li>Choose Install, or Add to Home screen. If you do not see it, the app may already be installed, or this browser cannot install apps. Chrome and Edge can.</li></>}<li>Open Swovel HQ from its new icon.</li></ol>}</Section>}
       {me.role === 'manager' && <LinkButton to="/connect-claude" className="w-full">Claude connection</LinkButton>}

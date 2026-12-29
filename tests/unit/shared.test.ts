@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { closingDeadlineMs, closingSummary, isClosedDay, itemsForDate, scheduleText, visibleInstructions } from '../../shared/closing'
+import { parseBody, readersOf, searchFile } from '../../shared/files'
+import { closingDeadlineMs, closureBlocks, closingSummary, isClosedDay, itemsForDate, scheduleText, visibleInstructions } from '../../shared/closing'
 import { parseCsv, toCsv } from '../../shared/csv'
-import { addDays, addMonths, businessDate, dayInWeek, localDate, startOfWeek, weekday, zonedToMs } from '../../shared/dates'
+import { datesBetween, addDays, addMonths, businessDate, dayInWeek, localDate, startOfWeek, weekday, zonedToMs } from '../../shared/dates'
 import { DEFAULT_PURCHASING, DEFAULT_SHOP, INITIAL_SUPPLIERS } from '../../shared/defaults'
 import { formatCents, formatPrice, lineCents, parsePrice, parseQty, priceToInput } from '../../shared/money'
 import { approvalEstimate, approvalsFor, compareToPlan, freshness, newOrder, orderDisplay, orderLinesFromPlan, orderMessage, plural, stockLevel, suggestQty, worksheetTotals } from '../../shared/purchasing'
@@ -196,12 +197,44 @@ describe('reminders', () => {
     expect(keys(ctx('2027-01-07', '09:00', { shop }))).toEqual(['order-closed:o:2027-01-08'])
     expect(keys(ctx('2027-01-08', '12:00', { shop }))).toEqual([])
   })
+  it('names every order a break swallows, once, on the last open day', () => {
+    const closed = { type: 'closed' as const, note: 'Break' }
+    const shop = { ...SHOP, closures: { '2027-01-07': closed, '2027-01-08': closed } }
+    const out = dueReminders(ctx('2027-01-06', '09:00', { shop, orders: {}, firstBusinessDate: '2027-01-06' }))
+    expect(out.map((r) => r.key)).toEqual(['break:2027-01-07'])
+    expect(out[0].body).toContain('URM (Fri, Jan 8)')
+    expect(keys(ctx('2027-01-07', '09:00', { shop }))).toEqual([])
+    expect(keys(ctx('2027-01-08', '12:00', { shop }))).toEqual([])
+  })
   it('reports missing closings only on open days after the grace period', () => {
     const none = { closings: {}, orders: {} }
     expect(keys(ctx('2027-01-06', '21:29', { ...none, firstBusinessDate: '2027-01-06' }))).toEqual([])
     expect(keys(ctx('2027-01-06', '21:30', { ...none, firstBusinessDate: '2027-01-06' }))).toEqual(['missed:2027-01-06'])
     expect(keys(ctx('2027-01-10', '23:00', { ...none, firstBusinessDate: '2027-01-10' }))).toEqual([])
     expect(keys(ctx('2027-01-06', '23:00', { ...none, shop: DEFAULT_SHOP }))).toEqual([])
+  })
+})
+
+describe('closures', () => {
+  it('groups neighbouring days into one break, across a month end', () => {
+    const c = { type: 'closed' as const, note: 'Break' }
+    expect(datesBetween('2026-12-30', '2027-01-02')).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'])
+    expect(closureBlocks({ '2027-01-01': c, '2026-12-31': c, '2027-01-02': { type: 'adjusted', close: '15:00' }, '2027-01-05': c }).map((b) => [b.start, b.end, b.days])).toEqual([['2026-12-31', '2027-01-01', 2], ['2027-01-02', '2027-01-02', 1], ['2027-01-05', '2027-01-05', 1]])
+  })
+})
+
+describe('files', () => {
+  it('reads headings, steps, bullets and tables', () => {
+    const b = parseBody('# Hot\n1. One\n2. Two\n\n- a\n- b\n\nSize | Shots\n8oz | 2\n\nPlain\ntext')
+    expect(b.map((x) => x.type)).toEqual(['heading', 'steps', 'bullets', 'table', 'text'])
+    expect(b[3]).toEqual({ type: 'table', head: ['Size', 'Shots'], rows: [['8oz', '2']] })
+  })
+  it('finds files by words anywhere and shows the matching line', () => {
+    const f = { title: 'Amounts', section: 'Drinks', body: '# Sauce\n16oz | 2' }
+    expect(searchFile(f, 'sauce 16oz')).toBe('Sauce'); expect(searchFile(f, '16OZ')).toBe('16oz · 2'); expect(searchFile(f, 'tea')).toBeNull(); expect(searchFile(f, 'amounts')).toBe('')
+  })
+  it('hides archived files from everyone but the manager', () => {
+    expect(readersOf('everyone', false)).toEqual(['manager']); expect(readersOf('closers', true)).not.toContain('employee')
   })
 })
 

@@ -16,6 +16,7 @@ Types with comments: `shared/types.ts`. Every collection below is at the top lev
 | `orders`, `deliveries` | Supplier order; what arrived | id |
 | `audit` | Status, PO and staff changes | id |
 | `closings`, `closings/*/progress`, `closingDays` | Record, item progress, who has the night | business date |
+| `files`, `files/*/photos` | Reference pages (plain text with simple marks, see `shared/files.ts`) and their photos as bytes, 900 KB at most each | id |
 | `closingTemplates`, `trainingTemplates`, `trainingRecords` | Editable templates; per-employee copies | id |
 | `instructions`, `instructionAcks` | Notes for closers and "Got it" | id |
 | `tasks`, `notifications` | Private tasks; in-app notifications | id |

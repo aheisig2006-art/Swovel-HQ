@@ -1,10 +1,20 @@
-import type { ChecklistTemplate, ClosingItem, Instruction, InstructionAck, ItemProgress, ShopSettings, TemplateItem } from './types'
+import type { ChecklistTemplate, Closure, ClosingItem, Instruction, InstructionAck, ItemProgress, ShopSettings, TemplateItem } from './types'
 import { addDays, weekday, zonedToMs } from './dates'
 
 export function isClosedDay(date: string, s: ShopSettings): boolean {
   const ex = s.closures[date]
   if (ex) return ex.type === 'closed'
   return s.hoursConfirmed && !!s.hours[weekday(date)]?.closed
+}
+/** Neighbouring days with the same closure read as one break, such as Dec 24 to 26. */
+export function closureBlocks(closures: Record<string, Closure>): (Closure & { start: string; end: string; days: number })[] {
+  const out: (Closure & { start: string; end: string; days: number })[] = []
+  for (const [d, c] of Object.entries(closures).sort(([a], [b]) => a.localeCompare(b))) {
+    const last = out.at(-1)
+    if (last && addDays(last.end, 1) === d && last.type === c.type && (last.note ?? '') === (c.note ?? '') && last.close === c.close) { last.end = d; last.days++ }
+    else out.push({ ...c, start: d, end: d, days: 1 })
+  }
+  return out
 }
 /** When the checklist for `date` counts as missing, or null if we should never alert. */
 export function closingDeadlineMs(date: string, s: ShopSettings): number | null {

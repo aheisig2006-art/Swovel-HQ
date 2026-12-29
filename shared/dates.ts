@@ -54,6 +54,8 @@ export function weekday(date: string): Weekday {
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
 }
+/** Every date from `from` to `to`, both included. */
+export const datesBetween = (from: string, to: string) => Array.from({ length: Math.max(0, daysBetween(from, to) + 1) }, (_, i) => addDays(from, i))
 export function startOfWeek(date: string, startsOn: Weekday): string {
   return addDays(date, -((weekday(date) - startsOn + 7) % 7))
 }
@@ -72,3 +74,4 @@ export function formatTime(time: string): string {
   const [h, m] = time.split(':').map(Number)
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
 }
+export const spanText = (from: string, to: string) => (from === to ? formatDate(from) : `${formatDate(from)} to ${formatDate(to)}`)

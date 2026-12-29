@@ -1,6 +1,6 @@
 # Progress
 
-Updated 2026-12-28. **Live at https://swovel-hq.web.app** since 2026-12-28 (UTC). Checked there: the sign-in page loads, signed-out requests to the server are refused, all 9 database indexes are ready, and the five-minute reminder job runs. The first manager has signed in with Google, and the update notice and Chrome's install offer both appear.
+Updated 2026-12-29. **Live at https://swovel-hq.web.app** since 2026-12-28 (UTC). Checked there: the sign-in page loads, signed-out requests to the server are refused, all 9 database indexes are ready, and the five-minute reminder job runs. The first manager has signed in with Google, and the update notice and Chrome's install offer both appear.
 
 - **Implemented**: the code exists. **Tested**: checked automatically against the Firebase emulators. **Blocked**: needs something from outside the code.
 
@@ -13,15 +13,17 @@ Updated 2026-12-28. **Live at https://swovel-hq.web.app** since 2026-12-28 (UTC)
 | 5. Supervisor, training, notifications, PWA | Yes | Supervisor flow, training, each reminder sent once | Push confirmed by the owner on one Android phone (2026-12-28). iPhone push and install are untested |
 | 6. Tests, accessibility, docs | Yes | WCAG A/AA automated checks and no sideways scrolling, at phone, tablet and desktop size | No screen-reader or real-user testing yet |
 
+**Files, Employee role and closure ranges (2026-12-29 UTC):** implemented and tested, including who can open each file. Real reference pages and the Insight and URM product lists are data in the app, added with `scripts/load-shop-data.mjs`; most still need units, prices and usual quantities. Photos can be added to a file in the app.
+
 **Claude connector, live since 2026-12-28:** lets the owner's Claude account add a task (see PERMISSIONS.md). Tested locally with a standard connector client, and the owner confirmed it in voice mode on an Android phone.
 
-Suites: 27 calculation tests, 42 rule, workflow and connector tests, and 19 browser journeys.
+Suites: 32 calculation tests, 45 rule, workflow and connector tests, and 21 browser journeys.
 
 ## Outstanding, needs the owner
 1. A push test on each other person's phone (SETUP step 7).
 2. Installing on a real iPhone and Android phone.
 3. Closing hours, and whether accounting applies approval limits per supplier or to the combined total. The app assumes **per supplier** until confirmed.
-4. Inventory sheets, accounting worksheet, training checklist, supplier text examples, logo. (The real closing checklist went live 2026-12-28; it is data in the app, not in this repository. See `scripts/load-closing-checklist.mjs`.) Everything labeled "Sample" is made up.
+4. Half Mile inventory sheet, accounting worksheet, training checklist, supplier text examples, logo. (The real closing checklist went live 2026-12-28; it is data in the app, not in this repository. See `scripts/load-closing-checklist.mjs`.) Everything labeled "Sample" is made up.
 
 ## Known limits
 - The PDF layout is generic until the college's form is supplied.

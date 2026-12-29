@@ -1,12 +1,14 @@
 /** Data model shared by the web app and Cloud Functions. See docs/DATA_MODEL.md. */
 
+import type { Audience } from './files'
+
 /** Structural timestamp: satisfied by both the web and Admin SDK Timestamp classes. */
 export interface Ts { toMillis(): number; toDate(): Date }
 
-export type Role = 'manager' | 'supervisor' | 'closer'
+export type Role = 'manager' | 'supervisor' | 'closer' | 'employee'
 /** What people see. The stored role names stay as they are, so permissions and old records are unaffected. */
-export const ROLE_LABEL: Record<Role, string> = { manager: 'Cafe Manager', supervisor: 'Bookstore Manager', closer: 'Closer' }
-export const ROLES: Role[] = ['manager', 'supervisor', 'closer']
+export const ROLE_LABEL: Record<Role, string> = { manager: 'Cafe Manager', supervisor: 'Bookstore Manager', closer: 'Closer', employee: 'Employee' }
+export const ROLES: Role[] = ['manager', 'supervisor', 'closer', 'employee']
 
 export interface StaffUser { email: string; name: string; role: Role; active: boolean; createdAt?: Ts }
 export interface Invite { email: string; name: string; role: Role; status: 'pending' | 'accepted' | 'revoked'; createdAt?: Ts }
@@ -296,6 +298,17 @@ export interface Instruction {
   createdAt: Ts; byName: string
 }
 export interface InstructionAck { instructionId: string; uid: string; name: string; date: string; ackedAt: Ts }
+
+/** A reference page. Photos live in `files/{id}/photos/{photoId}` as { data: bytes }. */
+export interface ShopFile {
+  title: string; section: string; body: string
+  audience: Audience
+  /** Derived from `audience` and `active` with readersOf(). Security rules check this. */
+  readers: Role[]
+  photos: string[]
+  active: boolean
+  updatedAt: Ts; updatedByName: string
+}
 
 export const TRAINING_LEVELS = ['Not introduced', 'Demonstrated', 'Practiced with assistance', 'Independently verified'] as const
 export interface TrainingProgress { level: number; verifiedOn: string | null; verifiedBy: string; note: string; needsPractice: boolean }
