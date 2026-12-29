@@ -24,7 +24,7 @@ export function More() {
     <Page title="More"><List>
       <Row to="/more/people" icon={Users} title="Employees" sub="Invite people and manage access" />
       <Row to="/more/suppliers" icon={Truck} title="Suppliers" sub="Schedules, contacts and order messages" />
-      <Row to="/more/business" icon={Building2} title="Business settings" sub="Hours, closures and closing deadline" />
+      <Row to="/more/business" icon={Building2} title="Business settings" sub="Hours, days closed and closing deadline" />
       <Row to="/more/purchasing" icon={Calculator} title="Purchasing settings" sub="Approval limits and weekly worksheet" />
       <Row to="/account" icon={Bell} title="Notification preferences" />
       <Row to="/more/data" icon={Database} title="Import, export and sample data" />
@@ -134,7 +134,7 @@ export function Business() {
       <Section title="Closing checklist timing"><div className="grid gap-3 sm:grid-cols-2">
         <SelectField label="Alert me if nothing is submitted" value={s.shop.closingGraceMinutes} onChange={(closingGraceMinutes) => up({ closingGraceMinutes })} options={[30, 60, 90, 120, 180, 240].map((m) => ({ value: m, label: `${m < 60 ? `${m} minutes` : `${m / 60} hour${m === 60 ? '' : 's'}`} after closing` }))} />
         <SelectField label="A new business day starts at" value={s.shop.dayRolloverHour} onChange={(dayRolloverHour) => up({ dayRolloverHour })} options={[2, 3, 4, 5].map((h) => ({ value: h, label: `${h}:00 AM` }))} hint="A checklist finished after midnight still counts for the night before." /></div></Section>
-      <Section title="Holidays and closures"><div className="space-y-4">
+      <Section title="Days closed"><div className="space-y-4">
         {closures.map((c) => <div key={c.start} className="flex items-center gap-2"><span className="flex-1">{spanText(c.start, c.end)}{c.days > 1 && <span className="text-muted"> · {c.days} days</span>}<span className="block text-sm text-muted">{c.type === 'closed' ? 'Closed' : `Closes at ${formatTime(c.close!)}`}{c.note && ` · ${c.note}`}</span></span><IconButton label={`Remove ${spanText(c.start, c.end)}`} icon={X} onClick={() => save(updateDoc(doc(db, 'settings/shop'), Object.fromEntries(datesBetween(c.start, c.end).map((d) => [`closures.${d}`, deleteField()]))))} /></div>)}
         <Chips label="Type" value={type} onChange={setType} options={[{ value: 'closed', label: 'Closed all day' }, { value: 'adjusted', label: 'Different hours' }]} />
         <div className="grid grid-cols-2 gap-3"><TextField label="First day" type="date" value={date} onChange={setDate} /><TextField label="Last day" type="date" min={date} value={last} onChange={setLast} hint="Leave empty for one day." />{type === 'adjusted' && <TextField label="Closes at" type="time" value={close} onChange={setClose} />}</div>

@@ -98,7 +98,7 @@ export const sortedLines = <T extends { sort: number; name: string }>(lines: Rec
   Object.entries(lines).map(([id, l]) => ({ id, ...l })).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name))
 
 export function plural(unit: string, qty: number): string {
-  if (qty === 1 || !unit || /s$/i.test(unit)) return unit
+  if (qty === 1 || !unit || /(s|dozen)$/i.test(unit)) return unit
   return /(x|ch|sh)$/i.test(unit) ? `${unit}es` : `${unit}s`
 }
 export function orderMessage(o: SupplierOrder, s: Pick<Supplier, 'messageGreeting' | 'messageClosing'>): string {
