@@ -3,7 +3,7 @@
 ## Already done in the `swovel-hq` Firebase project
 - Web app "Swovel HQ" registered
 - Google sign-in enabled
-- Email link sign-in: must be enabled, see step 5
+- Email link sign-in: enabled as of 2026-12-30, see step 5
 - Firestore `(default)` created in `us-west1`, production mode
 - Blaze plan active, Web Push key pair generated
 - First deployment done: rules, indexes, five functions and the website
