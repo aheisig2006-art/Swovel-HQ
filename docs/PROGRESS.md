@@ -19,7 +19,9 @@ Updated 2026-12-29. **Live at https://swovel-hq.web.app** since 2026-12-28 (UTC)
 
 **Sign-in with any email (2026-12-30 UTC):** implemented and tested against the emulators, with the installed app and Safari simulated as two browsers that share nothing. Not yet tried on a real iPhone.
 
-Suites: 32 calculation tests, 51 rule, workflow and connector tests, and 22 browser journeys.
+**Update button (2026-12-30):** the button did nothing in a second open window (such as a Chrome tab beside the installed app) once the first window had updated. Fixed and tested in Chromium, not yet deployed. Until a device runs the fixed version, closing every Swovel HQ window and tab and opening the app again also loads the newest version.
+
+Suites: 32 calculation tests, 51 rule, workflow and connector tests, 22 browser journeys, and 4 update checks.
 
 ## Outstanding, needs the owner
 1. A push test on each other person's phone (SETUP step 7).
