@@ -30,7 +30,7 @@ Sign in as `manager@example.test` (the emulator's first manager), then load samp
 |---|---|
 | `npm test` | Money, dates, reminders and other calculations |
 | `npm run test:emulator` | Security rules and server workflows |
-| `npm run test:e2e` | Walks every role through the real screens, with offline, accessibility and width checks. Set `SHOTS=dir` for screenshots. Run `npx playwright install chromium` once first |
+| `npm run test:e2e` | Walks every role through the real screens, with offline, accessibility and width checks, then checks the Update button. Set `SHOTS=dir` for screenshots. Run `npx playwright install chromium` once first |
 | `npm run build` | Type check and production build into `dist/` |
 | `npm run deploy` | Tests, builds and deploys. **This changes production** |
 
