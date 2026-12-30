@@ -3,6 +3,7 @@
 ## Already done in the `swovel-hq` Firebase project
 - Web app "Swovel HQ" registered
 - Google sign-in enabled
+- Email link sign-in: must be enabled, see step 5
 - Firestore `(default)` created in `us-west1`, production mode
 - Blaze plan active, Web Push key pair generated
 - First deployment done: rules, indexes, five functions and the website
@@ -37,7 +38,9 @@ This publishes the rules, indexes, functions and website. Notes for the first ti
 - If asked about a cleanup policy for container images, accept. It stops old builds from accumulating storage charges.
 
 ## 5. First manager
-Open the site and sign in with the bootstrap account. It becomes the owner. The setting is ignored once an owner exists. Everyone else needs an invitation: More > Employees > Invite, using the exact Google email they will sign in with.
+Open the site and sign in with the bootstrap account. It becomes the owner. The setting is ignored once an owner exists. Everyone else needs an invitation: More > Employees > Invite, using any email address they can open on their phone.
+
+For addresses that are not Google accounts, turn on Authentication > Sign-in method > Email/Password, and **Email link (passwordless sign-in)** below it. Do this only after the functions that reserve accounts are deployed (see PERMISSIONS.md). Firebase sends the emails from `noreply@swovel-hq.firebaseapp.com`, so a first one may land in spam.
 
 Ownership can move to another manager later in More > Employees. Records keep their original names.
 

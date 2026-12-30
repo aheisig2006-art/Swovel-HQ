@@ -1,5 +1,5 @@
 import { ROLE_LABEL } from '../../shared/types'
-import { getAuth } from 'firebase-admin/auth'
+import { getAuth, type UserRecord } from 'firebase-admin/auth'
 import { z } from 'zod'
 import { DEFAULT_PURCHASING, DEFAULT_SHOP, INITIAL_SUPPLIERS } from '../../shared/defaults'
 import type { Invite, StaffUser } from '../../shared/types'
@@ -9,19 +9,47 @@ const role = z.enum(['manager', 'supervisor', 'closer', 'employee'])
 const name = z.string().trim().min(1).max(80)
 const emailOf = (e: string) => e.trim().toLowerCase()
 
+const orNull = (e: { code?: string }) => { if (e.code === 'auth/user-not-found') return null; throw e }
+const onlyGoogle = (u: UserRecord) => u.emailVerified && u.providerData.length > 0 && u.providerData.every((p) => p.providerId === 'google.com')
 /**
- * Turns a Google sign-in into app access, but only for an invited email or the
- * bootstrap manager. Everyone else is refused and sees nothing.
+ * Reserves a sign-in account with no password for an invited email. Emailed links need Firebase's password
+ * provider switched on, so a stranger could register an invited address with their own password and get in
+ * once its owner confirmed the email. Holding the account first makes that impossible; one that already
+ * exists and might carry a password is replaced.
  */
-export async function claimAccess(auth: { uid: string; email?: string; emailVerified: boolean; name?: string }, bootstrapEmail: string): Promise<{ access: 'ok' | 'inactive' | 'none' }> {
+async function prepareAccount(email: string, knownUid?: string): Promise<string> {
+  const found = await getAuth().getUserByEmail(email).catch(orNull)
+  if (found) {
+    if (found.uid === knownUid || onlyGoogle(found)) return found.uid
+    if ((await db.doc(`users/${found.uid}`).get()).exists) throw fail('That person already has an account. Edit them in the list instead.', 'already-exists')
+    await getAuth().deleteUser(found.uid)
+  }
+  return (await getAuth().createUser({ email })).uid
+}
+
+/**
+ * Turns a verified sign-in into app access, but only for an invited email or the
+ * bootstrap manager. Everyone else is refused and sees nothing. 'again' means the
+ * account was replaced with a clean one, so the person signs in once more.
+ */
+export async function claimAccess(auth: { uid: string; email?: string; emailVerified: boolean; name?: string; google: boolean }, bootstrapEmail: string): Promise<{ access: 'ok' | 'again' | 'inactive' | 'none' }> {
   if (!auth.email || !auth.emailVerified) return { access: 'none' }
   const email = emailOf(auth.email)
+  const [known, invited] = await db.getAll(db.doc(`users/${auth.uid}`), db.doc(`invites/${email}`))
+  const open = invited.data() as Invite | undefined
+  if (!known.exists && open?.status === 'pending' && open.uid !== auth.uid) {
+    const account = await getAuth().getUser(auth.uid).catch(orNull)
+    if (!auth.google || !account || !onlyGoogle(account)) {
+      await invited.ref.update({ uid: await prepareAccount(email, open.uid) })
+      return { access: 'again' }
+    }
+  }
   return db.runTransaction(async (tx) => {
     const userRef = db.doc(`users/${auth.uid}`), inviteRef = db.doc(`invites/${email}`), ownerRef = db.doc('settings/ownership')
     const [user, invite, owner] = await tx.getAll(userRef, inviteRef, ownerRef)
     if (user.exists) return { access: (user.data() as StaffUser).active ? 'ok' : 'inactive' }
 
-    if (!owner.exists && bootstrapEmail && email === emailOf(bootstrapEmail)) {
+    if (!owner.exists && auth.google && bootstrapEmail && email === emailOf(bootstrapEmail)) {
       const displayName = auth.name || 'Manager'
       tx.create(userRef, { email, name: displayName, role: 'manager', active: true, createdAt: now() })
       tx.create(ownerRef, { ownerUid: auth.uid, createdAt: now() })
@@ -46,8 +74,9 @@ export const peopleActions = {
   inviteStaff: action(['manager'], z.object({ email: z.email().max(200), name, role }), async (actor, input) => {
     const email = emailOf(input.email)
     if (!(await db.collection('users').where('email', '==', email).limit(1).get()).empty) throw fail('That person already has an account. Edit them in the list instead.', 'already-exists')
+    const uid = await prepareAccount(email, ((await db.doc(`invites/${email}`).get()).data() as Invite | undefined)?.uid)
     await db.runTransaction(async (tx) => {
-      tx.set(db.doc(`invites/${email}`), { email, name: input.name, role: input.role, status: 'pending', createdAt: now() })
+      tx.set(db.doc(`invites/${email}`), { email, uid, name: input.name, role: input.role, status: 'pending', createdAt: now() })
       audit(tx, actor, { scope: 'admin', type: 'invite', summary: `Invited ${input.name} as ${ROLE_LABEL[input.role]}` })
     })
   }),

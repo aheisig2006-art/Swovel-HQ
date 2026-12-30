@@ -9,7 +9,8 @@ import { UpdatePrompt } from './app/UpdatePrompt'
 import { Loading } from './components/ui'
 import { SessionProvider, ShopProvider, useMe, useSession } from './lib/context'
 import { CloserHome } from './pages/CloserHome'
-import { Gate } from './pages/Gate'
+import { EmailLinkPage, Gate } from './pages/Gate'
+import { arrival } from './lib/email-link'
 
 // Closers only download the closing checklist; management screens load on demand.
 const page = <T extends object>(load: () => Promise<T>, name: keyof T) => lazy(async () => ({ default: (await load())[name] as ComponentType }))
@@ -60,4 +61,4 @@ function Main() {
   if (access !== 'ok') return <Gate />
   return <ShopProvider><Suspense fallback={<Loading />}><RouterProvider router={router} /><Overlays /></Suspense><UpdatePrompt /></ShopProvider>
 }
-export const App = () => <ErrorBoundary><SessionProvider><Main /></SessionProvider><InstallPrompt /></ErrorBoundary>
+export const App = () => arrival ? <ErrorBoundary><EmailLinkPage link={arrival} /></ErrorBoundary> : <ErrorBoundary><SessionProvider><Main /></SessionProvider><InstallPrompt /></ErrorBoundary>

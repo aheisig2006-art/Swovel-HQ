@@ -13,8 +13,10 @@ const { db, requireStaff } = await import('../../functions/src/core')
 const { addTask, connectorActions, handleConnector } = await import('../../functions/src/connector')
 const { claimAccess, peopleActions } = await import('../../functions/src/people')
 
+const { clearAccounts, googleAccount } = await import('./accounts')
+
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback'
-const google = (uid: string) => ({ uid, email: `${uid}@example.test`, emailVerified: true, name: uid })
+const google = (uid: string) => ({ uid, email: `${uid}@example.test`, emailVerified: true, name: uid, google: true })
 let server: Server, url: string
 
 beforeAll(async () => {
@@ -26,9 +28,11 @@ beforeAll(async () => {
 })
 afterAll(() => { server.closeAllConnections(); server.close() })
 beforeEach(async () => {
+  await clearAccounts()
   await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-swovel/databases/(default)/documents`, { method: 'DELETE' })
   await claimAccess(google('own'), 'own@example.test')
   for (const [uid, role] of [['mgr2', 'manager'], ['clo', 'closer']] as const) {
+    await googleAccount(uid)
     await peopleActions.inviteStaff.run(await requireStaff('own', ['manager']), { email: `${uid}@example.test`, name: uid, role })
     await claimAccess(google(uid), '')
   }

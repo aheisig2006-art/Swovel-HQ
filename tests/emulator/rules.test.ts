@@ -42,6 +42,10 @@ describe('who can get in', () => {
     const anon = env.unauthenticatedContext().firestore() as unknown as Firestore
     for (const p of EVERYTHING) { await no(getDoc(doc(anon, p))); await no(read('stranger', p)); await no(read('gone', p)) }
   })
+  it('hides emailed sign-in codes from everyone', async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore() as unknown as Firestore, 'signInCodes/x'), { code: '123456' }))
+    for (const uid of ['mgr', 'clo', 'stranger']) await no(read(uid, 'signInCodes/x'))
+  })
   it('never lets anyone grant themselves access or change a role', async () => {
     await no(setDoc(doc(as('stranger'), 'users/stranger'), { role: 'manager', active: true }))
     await no(updateDoc(doc(as('clo'), 'users/clo'), { role: 'manager' }))

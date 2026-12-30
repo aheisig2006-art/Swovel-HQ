@@ -21,12 +21,18 @@ Enforced twice: `firestore.rules` for direct reads and writes, and a role check 
 | Training, employees, settings, export | Yes | No | No |
 | Tasks | Own, or shared with them | No | No |
 
-- Signing in with Google grants nothing. Access needs an active staff record, created only by the server from an invitation or the one-time bootstrap email, and only for a verified Google email.
+- Signing in grants nothing. Access needs an active staff record, created only by the server from an invitation, or from the one-time bootstrap email with Google, and only for a verified email.
 - Deactivating someone cuts off access immediately. Their history stays.
 - No client, including a manager's, can write roles, stock quantities, order or worksheet statuses, PO numbers, sign-offs, deliveries, the change log or notifications.
 - Rules cannot hide single fields, so prices live in `productPurchasing`, apart from `products`.
 - **One limit to know:** a product's *notes* are stored with the product, which closers can read. Do not put prices there.
 - Anyone with owner access to the Firebase project can see everything, including private tasks.
+
+## Signing in
+People sign in with Google or with a link sent to any invited email address. There are no passwords.
+- An iPhone opens emailed links in Safari, which shares nothing with an app on the Home Screen. So the page the link opens shows a 6-digit code to type into the app. If the link opens in the browser that asked for it, that browser signs in directly.
+- A code lasts 10 minutes and allows five wrong guesses. It is kept in `signInCodes`, which the rules hide from every client. The code only hands the emailed link back to the app, and Firebase still checks the link and the address.
+- Firebase requires its password provider to be on for emailed links, so anyone could register an address with a password of their own. Inviting someone therefore reserves a clean account for that address and replaces any that might carry a password (`prepareAccount` in `functions/src/people.ts`). An invitation can only be claimed through that account, or through one that has only ever used Google.
 
 ## Employee role and files
 
