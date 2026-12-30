@@ -1,6 +1,6 @@
 import { collection, doc, serverTimestamp, Timestamp } from 'firebase/firestore'
 import { setDoc, updateDoc, writeBatch } from './write'
-import { zonedToMs } from '../../shared/dates'
+import { localTime, zonedToMs } from '../../shared/dates'
 import { BLANK_TASK, nextDue } from '../../shared/tasks'
 import type { Task } from '../../shared/types'
 import { db } from './firebase'
@@ -15,16 +15,15 @@ export function createTask(ownerUid: string, fields: Partial<Task> & { title: st
 export const reminderFields = (due: string | null, time: string, tz: string) => (due && time ? { remindAt: Timestamp.fromMillis(zonedToMs(due, time, tz)), reminderSent: false } : { remindAt: null, reminderSent: true })
 
 /** Repeating tasks roll forward and leave a completed copy behind for history. */
-export function completeTask(t: WithId<Task>, today: string) {
+export function completeTask(t: WithId<Task>, today: string, tz: string) {
   const ref = doc(db, 'tasks', t.id)
   if (t.recurrence && t.due) {
     const { id, ...rest } = t
     const due = nextDue(t.due, t.recurrence, today)
-    const shift = Date.parse(due) - Date.parse(t.due)
     const done = doc(collection(db, 'tasks'))
     const batch = writeBatch(db)
     batch.set(done, { ...rest, recurrence: null, sharedWith: [], status: 'done', completedAt: serverTimestamp(), reminderSent: true })
-    batch.update(ref, { due, ...(t.remindAt && { remindAt: Timestamp.fromMillis(t.remindAt.toMillis() + shift), reminderSent: false }) })
+    batch.update(ref, { due, ...(t.remindAt && reminderFields(due, localTime(t.remindAt.toMillis(), tz), tz)) })
     save(batch.commit())
     toast('Done. The next one is scheduled.', 'ok', () => {
       const undo = writeBatch(db)

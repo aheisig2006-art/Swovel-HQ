@@ -27,11 +27,11 @@ export function useOpenTasks() {
 }
 
 export function TaskRow({ task }: { task: T }) {
-  const { today } = useShop()
+  const { today, shop } = useShop()
   const late = !!task.due && task.due < today
   return (
     <div className="flex items-center">
-      <button type="button" aria-label={`Complete ${task.title}`} onClick={() => completeTask(task, today)} className="group flex size-14 shrink-0 items-center justify-center">
+      <button type="button" aria-label={`Complete ${task.title}`} onClick={() => completeTask(task, today, shop.timezone)} className="group flex size-14 shrink-0 items-center justify-center">
         <span className={cx('flex size-7 items-center justify-center rounded-full border-2 text-transparent transition-colors group-hover:text-accent', task.priority === 'high' ? 'border-warn' : 'border-accent-2')}><Check size={16} aria-hidden /></span>
       </button>
       <Link to={`/tasks/${task.id}`} className="flex min-h-14 min-w-0 flex-1 items-center gap-2 py-2 pr-4">
