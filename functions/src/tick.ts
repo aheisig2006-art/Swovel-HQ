@@ -3,6 +3,7 @@ import { dueReminders } from '../../shared/reminders'
 import type { ClosingDay, SupplierOrder, Task, TrainingRecord, Week } from '../../shared/types'
 import { allSuppliers, db, notify, purchasingSettings, shopSettings, Timestamp, uidsWithRole } from './core'
 import { ensureWeek } from './purchasing'
+import { clearOldPasses } from './passes'
 import { clearOldSignIns } from './signin'
 
 /** Runs every five minutes on the server, so reminders never depend on the app being open. */
@@ -37,6 +38,6 @@ export async function runTick(nowMs: number): Promise<number> {
     if (t.status === 'open') sent += await notify([t.ownerUid], { key: `task:${d.id}:${t.remindAt!.toMillis()}`, category: 'task', title: t.title, body: t.description || 'Task reminder', link: `/tasks/${d.id}` })
     await d.ref.update({ reminderSent: true })
   }
-  await clearOldSignIns(nowMs)
+  await Promise.all([clearOldSignIns(nowMs), clearOldPasses(nowMs)])
   return sent
 }

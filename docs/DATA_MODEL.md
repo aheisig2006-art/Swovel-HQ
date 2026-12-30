@@ -21,7 +21,7 @@ Types with comments: `shared/types.ts`. Every collection below is at the top lev
 | `instructions`, `instructionAcks` | Notes for closers and "Got it" | id |
 | `tasks`, `notifications` | Private tasks; in-app notifications | id |
 | `connectorLinks` | Hashed sign-in for the owner's Claude connector; no client can read it | uid |
-| `signInCodes` | Short-lived codes for emailed sign-in links; no client can read them | random request id |
+| `signInPasses`, `signInRequests` | Hashed secrets from invitations and installed apps; links waiting for an app. No client can read them | hash; random request id |
 
 ## Rules that must stay true
 - **Money is never a decimal.** Unit prices are whole ten-thousandths of a dollar (`priceE4`); each line rounds to cents and totals add cents. A missing price is `null` and flagged, never zero.

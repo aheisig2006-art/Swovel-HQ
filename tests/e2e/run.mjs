@@ -68,7 +68,7 @@ await step('invite the team', async () => {
     await button(mgr, 'Invite').click()
     const d = mgr.getByRole('dialog')
     await d.getByLabel('Name').fill(name); await d.getByLabel('Email').fill(`${name.toLowerCase()}@example.test`); await d.getByLabel('Role').selectOption(role)
-    await d.getByRole('button', { name: 'Invite' }).click(); await d.waitFor({ state: 'hidden' })
+    await d.getByRole('button', { name: 'Send invitation' }).click(); await d.waitFor({ state: 'hidden' })
   }
   await mgr.getByText('Waiting to join').waitFor(); await look(mgr, '03-people')
 })
@@ -76,22 +76,35 @@ await step('uninvited people see nothing', async () => {
   const p = (current = await person('stranger@example.test'))
   await p.getByText('You are not on the list yet').waitFor(); await look(p, '04-not-invited'); await p.context().close(); current = mgr
 })
-await step('a closer signs in with an emailed link on an iPhone', async () => {
+await step('an invitation email is all an iPhone employee needs', async () => {
   const email = 'pat@college.test'
   await go(mgr, '/more/people'); await button(mgr, 'Invite').click()
-  const d = mgr.getByRole('dialog'); await d.getByLabel('Name').fill('Pat'); await d.getByLabel('Email').fill(email); await d.getByLabel('Role').selectOption('closer'); await look(mgr, '04a-invite'); await d.getByRole('button', { name: 'Invite' }).click(); await d.waitFor({ state: 'hidden' })
-  const visitor = async () => { const context = await browser.newContext({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true }); await context.addInitScript(() => localStorage.setItem('swovel-install-later', String(Date.now() + 1e9))); const p = await context.newPage(); p.setDefaultTimeout(12_000); return p }
-  const newest = async () => (await (await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-swovel/oobCodes')).json()).oobCodes.filter((o) => o.email === email).at(-1).oobLink
+  const d = mgr.getByRole('dialog'); await d.getByLabel('Name').fill('Pat'); await d.getByLabel('Email').fill(email); await d.getByLabel('Role').selectOption('closer'); await look(mgr, '04a-invite'); await d.getByRole('button', { name: 'Send invitation' }).click(); await d.waitFor({ state: 'hidden' })
+  await button(mgr, 'Resend').waitFor(); await mgr.getByText(`Invitation sent to ${email}`).waitFor(); await look(mgr, '04b-waiting-to-join')
+  const mail = async () => (await (await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-swovel/oobCodes')).json()).oobCodes.filter((o) => o.email === email)
   // Separate browser contexts share nothing, like Safari and an installed app on an iPhone.
-  const app = (current = await visitor()); await app.goto(URL)
-  await app.getByLabel('Email', { exact: true }).fill(email); await look(app, '04b-sign-in'); await button(app, 'Email me a sign-in link').click(); await app.getByText('Check your email').waitFor()
-  const safari = await visitor(); const first = await newest(); await safari.goto(first); const shown = safari.getByText(/^\d{6}$/); await shown.waitFor(); await look(safari, '04c-code'); const code = await shown.textContent()
-  await app.reload(); await app.getByLabel('6-digit code').fill(code === '000000' ? '000001' : '000000'); await app.getByText('That code does not match').waitFor(); await look(app, '04d-wrong-code')
-  await app.getByLabel('6-digit code').fill(code); await button(app, "Start tonight's close").waitFor()
-  await safari.goto(first); await safari.getByText('already used or has expired').waitFor(); await look(safari, '04e-used-link'); await safari.context().close()
-  // The same browser finishes from the link alone.
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+  const visitor = async (standalone) => { const context = await browser.newContext({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true, userAgent: IPHONE }); await context.addInitScript((home) => { localStorage.setItem('swovel-install-later', String(Date.now() + 1e9)); if (home) Object.defineProperty(navigator, 'standalone', { value: true }) }, standalone); const p = await context.newPage(); p.setDefaultTimeout(12_000); return p }
+  const invitation = (await mail()).at(-1).oobLink
+  await mgr.goto(invitation); await mgr.getByText('Someone else is signed in here').waitFor(); await look(mgr, '04c-other-account'); await button(mgr, 'Open Swovel HQ').click(); await button(mgr, 'Add a task').waitFor()
+  const safari = (current = await visitor(false)); await safari.goto(invitation); await button(safari, "Start tonight's close").waitFor()
+  check(!new globalThis.URL(safari.url()).search, 'the invitation should not stay in the address bar')
+  // Add to Home Screen copies the cookies and nothing else.
+  let cookies = []; for (let i = 0; i < 40 && !cookies.length; i++) { await safari.waitForTimeout(100); cookies = (await safari.context().cookies()).filter((c) => c.name === 'swovel_pass') }
+  check(cookies.length === 1, 'Safari should hold a pass for the installed app')
+  const app = (current = await visitor(true)); await app.context().addCookies(cookies); await app.goto(URL); await button(app, "Start tonight's close").waitFor()
+  check(!(await app.context().cookies()).some((c) => c.name === 'swovel_pass'), 'the pass should be used up')
+  await app.reload(); await button(app, "Start tonight's close").waitFor()
+  // Signed out of the app, they ask for a link. It opens in Safari, and the app lets them in by itself.
+  await go(app, '/account'); await button(app, 'Sign out').click(); await app.getByLabel('Email', { exact: true }).waitFor(); await look(app, '04d-sign-in')
+  await go(safari, '/account'); await button(safari, 'Sign out').click(); await safari.getByLabel('Email', { exact: true }).waitFor(); check(!(await safari.context().cookies()).some((c) => c.name === 'swovel_pass'), 'signing out should drop the pass')
+  await app.getByLabel('Email', { exact: true }).fill(email); await button(app, 'Email me a sign-in link').click(); await app.getByText('Check your email').waitFor(); await look(app, '04e-check-email'); await app.reload(); await app.getByText('Check your email').waitFor()
+  const asked = (await mail()).at(-1).oobLink; await safari.goto(asked); await button(safari, 'Yes, sign me in').waitFor(); await look(safari, '04f-confirm'); await button(safari, 'Yes, sign me in').click(); await safari.getByText('Go back to the Swovel HQ app').waitFor()
+  await button(app, "Start tonight's close").waitFor()
+  await safari.goto('about:blank'); await safari.goto(asked); await safari.getByText('already used or has expired').waitFor(); await look(safari, '04g-used-link'); await safari.context().close()
+  // Where the same browser asked, the link alone finishes it.
   await go(app, '/account'); await button(app, 'Sign out').click(); await app.getByLabel('Email', { exact: true }).fill(email); await button(app, 'Email me a sign-in link').click(); await app.getByText('Check your email').waitFor()
-  await app.goto(await newest()); await button(app, "Start tonight's close").waitFor(); check(!new globalThis.URL(app.url()).search, 'the link should not stay in the address bar'); await app.context().close(); current = mgr
+  await app.goto((await mail()).at(-1).oobLink); await button(app, "Start tonight's close").waitFor(); await app.context().close(); current = mgr
 })
 await step('capture and finish a task from anywhere', async () => {
   await go(mgr, '/inventory'); await button(mgr, 'Add a task').click()
@@ -197,7 +210,7 @@ await step('files: write, share, search and keep private', async () => {
   await go(mgr, '/files'); await mgr.getByText('Sample manual').waitFor(); await look(mgr, '66-files')
   await go(mgr, '/files/new'); await mgr.getByLabel('Title').fill('Half done'); await mgr.getByRole('link', { name: 'Back' }).click(); await mgr.getByText('Leave without saving?').waitFor(); await button(mgr, 'Leave', true).click(); await mgr.getByText('Sample manual').waitFor()
   await go(clo, '/'); await clo.getByRole('link', { name: 'Files' }).last().click(); await clo.getByText('Sample cash sheet').waitFor(); check(!(await clo.getByText('Sample manual').count()), 'closers must not see a private file'); await look(clo, '67-files-closer')
-  await go(mgr, '/more/people'); await button(mgr, 'Invite').click(); await mgr.getByLabel('Name').fill('Taylor'); await mgr.getByLabel('Email').fill('taylor@example.test'); await mgr.getByLabel('Role').selectOption('employee'); await mgr.getByRole('dialog').getByRole('button', { name: 'Invite' }).click(); await mgr.getByText('taylor@example.test').waitFor()
+  await go(mgr, '/more/people'); await button(mgr, 'Invite').click(); await mgr.getByLabel('Name').fill('Taylor'); await mgr.getByLabel('Email').fill('taylor@example.test'); await mgr.getByLabel('Role').selectOption('employee'); await mgr.getByRole('dialog').getByRole('button', { name: 'Send invitation' }).click(); await mgr.getByText('taylor@example.test ·').waitFor()
   const emp = (current = await person('taylor@example.test')); await emp.getByText('Sample amounts').waitFor(); check(!(await emp.getByText(/Sample (cash sheet|manual)/).count()), 'employees see only files shared with everyone'); await look(emp, '68-employee')
   await emp.getByLabel('Search every file').fill('milk'); await emp.getByText('Add milk').waitFor(); await emp.getByText('Sample amounts').click(); await emp.getByRole('cell', { name: '8oz' }).waitFor(); await emp.getByText('Original photo', { exact: true }).click(); await emp.getByAltText('Original page, photo 1').waitFor()
   await go(emp, '/inventory'); await emp.getByLabel('Search every file').waitFor(); await go(emp, '/account'); await emp.getByText('Employee', { exact: true }).waitFor(); await look(emp, '69-employee-account'); await emp.context().close(); current = mgr

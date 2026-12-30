@@ -9,13 +9,14 @@ const { closingActions } = await import('../../functions/src/closing')
 const { demoActions } = await import('../../functions/src/demo')
 const { runTick } = await import('../../functions/src/tick')
 const { businessDate, zonedToMs } = await import('../../shared/dates')
-const { holdSignIn, takeSignIn, clearOldSignIns } = await import('../../functions/src/signin')
+const { approveSignIn, checkSignIn, clearOldSignIns } = await import('../../functions/src/signin')
+const { createPass, usePass, passActions, clearOldPasses } = await import('../../functions/src/passes')
 const { getAuth } = await import('firebase-admin/auth')
 const { clearAccounts, googleAccount } = await import('./accounts')
 type Action = import('../../functions/src/core').Action
 
 const LA = 'America/Los_Angeles', WEEK = '2027-01-04', URM = `${WEEK}_urm`
-const actions: Record<string, Action> = { ...peopleActions, ...stockActions, ...purchasingActions, ...closingActions, ...demoActions }
+const actions: Record<string, Action> = { ...peopleActions, ...passActions, ...stockActions, ...purchasingActions, ...closingActions, ...demoActions }
 /** Same path the deployed function takes: check the role, then run. */
 const run = async (uid: string, name: string, payload: object = {}) => { const a = actions[name]; return (await a.run(await requireStaff(uid, a.roles), payload)) as Record<string, unknown> }
 const get = async (path: string) => (await db.doc(path).get()).data()!
@@ -91,22 +92,52 @@ describe('signing in with an emailed link', () => {
     expect(await claimAccess(link(uid, 'old@college.test'), BOOT)).toEqual({ access: 'ok' })
   })
   const R = 'r'.repeat(22), OOB = 'o'.repeat(40)
-  it('trades the code for the link, and stops guessing', async () => {
-    await expect(takeSignIn({ request: R, code: '123456' })).rejects.toThrow(/Open the link/)
-    const { code } = await holdSignIn({ request: R, oobCode: OOB })
-    expect(code).toMatch(/^\d{6}$/)
-    expect(await takeSignIn({ request: R, code })).toEqual({ oobCode: OOB })
-    const wrong = code === '000000' ? '000001' : '000000'
-    for (let i = 0; i < 5; i++) await expect(takeSignIn({ request: R, code: wrong })).rejects.toThrow(/does not match/)
-    expect(await holdSignIn({ request: R, oobCode: OOB })).toEqual({ code }) // Reopening gives no extra guesses.
-    await expect(takeSignIn({ request: R, code })).rejects.toThrow(/Too many/)
-    await expect(holdSignIn({ request: '../users/x', oobCode: OOB })).rejects.toThrow()
+  it('hands a confirmed link to the app that is waiting, for ten minutes', async () => {
+    expect(await checkSignIn({ request: R })).toEqual({ oobCode: null })
+    await approveSignIn({ request: R, oobCode: OOB })
+    expect(await checkSignIn({ request: R })).toEqual({ oobCode: OOB })
+    expect(await checkSignIn({ request: 's'.repeat(22) })).toEqual({ oobCode: null })
+    expect(await checkSignIn({ request: R }, Date.now() + 11 * 60_000)).toEqual({ oobCode: null })
+    await expect(approveSignIn({ request: '../users/x', oobCode: OOB })).rejects.toThrow()
+    await clearOldSignIns(Date.now() + 11 * 60_000)
+    expect((await db.collection('signInRequests').get()).size).toBe(0)
   })
-  it('expires codes and clears them away', async () => {
-    const { code } = await holdSignIn({ request: R, oobCode: OOB }, Date.now() - 11 * 60_000)
-    await expect(takeSignIn({ request: R, code })).rejects.toThrow(/Open the link/)
-    await clearOldSignIns(Date.now())
-    expect((await db.collection('signInCodes').get()).size).toBe(0)
+})
+
+describe('sign-in passes', () => {
+  const invite = async (email = 'pat@college.test') => (await run('mgr', 'inviteStaff', { email, name: 'Pat', role: 'closer' })).token as string
+  const DAY = 86_400_000
+  it('lets an invitation sign its person in for a week, more than once', async () => {
+    const token = await invite('Pat@College.test')
+    expect(await usePass({ token })).toMatchObject({ email: 'pat@college.test', oobCode: expect.any(String) })
+    await usePass({ token }, Date.now() + 6 * DAY)
+    await expect(usePass({ token }, Date.now() + 8 * DAY)).rejects.toThrow(/expired or was cancelled/)
+    await expect(usePass({ token: 'x'.repeat(43) })).rejects.toThrow(/expired/)
+    expect(JSON.stringify((await db.collection('signInPasses').get()).docs.map((d) => [d.id, d.data()]))).not.toContain(token)
+  })
+  it('stops working when the invitation is cancelled or the person is deactivated', async () => {
+    const token = await invite()
+    await run('mgr', 'revokeInvite', { email: 'pat@college.test' })
+    await expect(usePass({ token })).rejects.toThrow(/cancelled/)
+    await expect(run('mgr', 'resendInvite', { email: 'pat@college.test' })).rejects.toThrow(/no longer open/)
+    const { token: theirs } = await run('clo', 'installPass') as { token: string }
+    await run('mgr', 'updateStaff', { uid: 'clo', active: false })
+    await expect(usePass({ token: theirs })).rejects.toThrow(/cancelled/)
+  })
+  it('renews an invitation, reserving an account if it predates that', async () => {
+    await db.doc('invites/old@college.test').set({ email: 'old@college.test', name: 'Old', role: 'closer', status: 'pending' })
+    await expect(run('clo', 'resendInvite', { email: 'old@college.test' })).rejects.toThrow(/permission/)
+    const { token } = await run('mgr', 'resendInvite', { email: 'old@college.test' }) as { token: string }
+    expect((await get('invites/old@college.test')).uid).toBeTruthy()
+    expect((await usePass({ token })).email).toBe('old@college.test')
+  })
+  it('carries a sign-in into an installed app once', async () => {
+    const { token } = await run('clo', 'installPass') as { token: string }
+    expect((await usePass({ token })).email).toBe('clo@example.test')
+    await expect(usePass({ token })).rejects.toThrow()
+    await createPass('clo@example.test', 'install', Date.now() - 31 * DAY)
+    await clearOldPasses(Date.now())
+    expect((await db.collection('signInPasses').where('kind', '==', 'install').get()).size).toBe(0)
   })
 })
 

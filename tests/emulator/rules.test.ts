@@ -37,14 +37,15 @@ beforeEach(async () => {
 const read = (uid: string, path: string) => getDoc(doc(as(uid), path))
 const EVERYTHING = ['settings/shop', 'settings/purchasing', 'settings/ownership', 'suppliers/urm', 'products/p', 'productPurchasing/p', 'stockMovements/m', 'counts/open', 'weeks/draft', 'weeks/sent/revisions/1', 'orders/open', 'deliveries/d', 'audit/buy', 'audit/staff', 'tasks/mine', 'closings/tonight', 'closingDays/tonight', 'closingTemplates/main', 'instructions/all', 'instructions/private', 'instructionAcks/z', 'lowStockReports/r', 'trainingRecords/t', 'trainingTemplates/t', 'notifications/n', 'invites/x@example.test', 'users/mgr', 'userPrefs/clo', 'files/all', 'files/all/photos/p', 'files/close', 'files/both', 'files/mgr', 'files/mgr/photos/p', 'files/old']
 
+const HIDDEN = ['signInPasses/x', 'signInRequests/x']
 describe('who can get in', () => {
   it('refuses signed-out, uninvited and deactivated people everywhere', async () => {
     const anon = env.unauthenticatedContext().firestore() as unknown as Firestore
     for (const p of EVERYTHING) { await no(getDoc(doc(anon, p))); await no(read('stranger', p)); await no(read('gone', p)) }
   })
-  it('hides emailed sign-in codes from everyone', async () => {
-    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore() as unknown as Firestore, 'signInCodes/x'), { code: '123456' }))
-    for (const uid of ['mgr', 'clo', 'stranger']) await no(read(uid, 'signInCodes/x'))
+  it('hides sign-in passes and requests from everyone', async () => {
+    await env.withSecurityRulesDisabled((c) => Promise.all(HIDDEN.map((p) => setDoc(doc(c.firestore() as unknown as Firestore, p), { email: 'x' }))).then(() => undefined))
+    for (const uid of ['mgr', 'clo', 'stranger']) for (const p of HIDDEN) await no(read(uid, p))
   })
   it('never lets anyone grant themselves access or change a role', async () => {
     await no(setDoc(doc(as('stranger'), 'users/stranger'), { role: 'manager', active: true }))

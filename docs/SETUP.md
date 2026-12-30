@@ -38,7 +38,7 @@ This publishes the rules, indexes, functions and website. Notes for the first ti
 - If asked about a cleanup policy for container images, accept. It stops old builds from accumulating storage charges.
 
 ## 5. First manager
-Open the site and sign in with the bootstrap account. It becomes the owner. The setting is ignored once an owner exists. Everyone else needs an invitation: More > Employees > Invite, using any email address they can open on their phone.
+Open the site and sign in with the bootstrap account. It becomes the owner. The setting is ignored once an owner exists. Everyone else needs an invitation: More > Employees > Invite, using any email address they can open on their phone. The app emails them a link that signs them in and works for 7 days. Resend is on the same page.
 
 For addresses that are not Google accounts, turn on Authentication > Sign-in method > Email/Password, and **Email link (passwordless sign-in)** below it. Do this only after the functions that reserve accounts are deployed (see PERMISSIONS.md). Firebase sends the emails from `noreply@swovel-hq.firebaseapp.com`, so a first one may land in spam.
 
