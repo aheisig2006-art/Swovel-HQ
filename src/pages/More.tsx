@@ -58,8 +58,8 @@ function InviteSheet({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState(''), [email, setEmail] = useState(''), [role, setRole] = useState<Role>('closer')
   const { busy, run } = useBusy()
   return <Sheet title="Invite someone" onClose={onClose}><form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void run(() => call('inviteStaff', { name, email, role }), `${name} can sign in now`).then((ok) => ok && onClose()) }}>
-    <TextField label="Name" value={name} onChange={setName} maxLength={80} required /><TextField label="Google account email" type="email" value={email} onChange={setEmail} required hint="Must be the exact address they sign in to Google with." />
-    <SelectField label="Role" value={role} onChange={setRole} options={roles} /><p className="text-sm text-muted">No email is sent. Tell them the app address yourself, and they sign in with Google.</p>
+    <TextField label="Name" value={name} onChange={setName} maxLength={80} required /><TextField label="Email" type="email" value={email} onChange={setEmail} required hint="Any email they can open on their phone. It does not have to be Gmail." />
+    <SelectField label="Role" value={role} onChange={setRole} options={roles} /><p className="text-sm text-muted">No email is sent now. Tell them to open <strong className="font-medium text-ink">{location.host}</strong> and sign in with this address.</p>
     <Button type="submit" variant="primary" big busy={busy} disabled={!name.trim() || !email.trim()}>Invite</Button></form></Sheet>
 }
 function PersonSheet({ p, self, isOwner, iOwn, onClose }: { p: WithId<StaffUser>; self: boolean; isOwner: boolean; iOwn: boolean; onClose: () => void }) {

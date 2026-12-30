@@ -17,7 +17,9 @@ Updated 2026-12-29. **Live at https://swovel-hq.web.app** since 2026-12-28 (UTC)
 
 **Claude connector, live since 2026-12-28:** lets the owner's Claude account add a task (see PERMISSIONS.md). Tested locally with a standard connector client, and the owner confirmed it in voice mode on an Android phone.
 
-Suites: 32 calculation tests, 45 rule, workflow and connector tests, and 21 browser journeys.
+**Sign-in with any email (2026-12-30 UTC):** implemented and tested against the emulators, with the installed app and Safari simulated as two browsers that share nothing. Not yet tried on a real iPhone.
+
+Suites: 32 calculation tests, 51 rule, workflow and connector tests, and 22 browser journeys.
 
 ## Outstanding, needs the owner
 1. A push test on each other person's phone (SETUP step 7).

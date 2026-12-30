@@ -11,7 +11,7 @@ export const ROLE_LABEL: Record<Role, string> = { manager: 'Cafe Manager', super
 export const ROLES: Role[] = ['manager', 'supervisor', 'closer', 'employee']
 
 export interface StaffUser { email: string; name: string; role: Role; active: boolean; createdAt?: Ts }
-export interface Invite { email: string; name: string; role: Role; status: 'pending' | 'accepted' | 'revoked'; createdAt?: Ts }
+export interface Invite { email: string; name: string; role: Role; status: 'pending' | 'accepted' | 'revoked'; /** The sign-in account prepared for this person. */ uid?: string; createdAt?: Ts }
 
 /** 0 = Sunday … 6 = Saturday */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6

@@ -10,6 +10,7 @@ import { action, notificationRef, notify, requireStaff, uidsWithRole, type Actio
 import { demoActions } from './demo'
 import { claimAccess, peopleActions } from './people'
 import { purchasingActions, supplierChanged } from './purchasing'
+import { holdSignIn, takeSignIn } from './signin'
 import { stockActions } from './stock'
 import { runTick } from './tick'
 import { z } from 'zod'
@@ -28,13 +29,18 @@ export const actions: Record<string, Action> = {
 
 /** Single entry point for privileged changes. One function stays warm, so the closer rarely waits on a cold start. */
 export const api = onCall({ region: REGION, maxInstances: 5 }, async (req) => {
-  if (!req.auth) throw new HttpsError('unauthenticated', 'Please sign in again.')
   const { action: name, payload } = (req.data ?? {}) as { action?: string; payload?: unknown }
   try {
+    // The only two steps that run before someone is signed in.
+    if (name === 'holdSignIn') return await holdSignIn(payload)
+    if (name === 'takeSignIn') return await takeSignIn(payload)
+    if (!req.auth) throw new HttpsError('unauthenticated', 'Please sign in again.')
     if (name === 'claimAccess') {
       const t = req.auth.token
-      if (t.firebase?.sign_in_provider !== 'google.com') return { access: 'none' }
-      return await claimAccess({ uid: req.auth.uid, email: t.email, emailVerified: !!t.email_verified, name: t.name as string | undefined }, bootstrapEmail.value())
+      const via = t.firebase?.sign_in_provider
+      // Firebase reports an emailed link as 'password'. claimAccess makes sure no real password is involved.
+      if (via !== 'google.com' && via !== 'password') return { access: 'none' }
+      return await claimAccess({ uid: req.auth.uid, email: t.email, emailVerified: !!t.email_verified, name: t.name as string | undefined, google: via === 'google.com' }, bootstrapEmail.value())
     }
     const a = name && Object.hasOwn(actions, name) ? actions[name] : null
     if (!a) throw new HttpsError('invalid-argument', 'Unknown request.')

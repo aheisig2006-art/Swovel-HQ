@@ -10,7 +10,7 @@ import { call, sync, useDocument, useQuery, watchLeftoverWrites, type WithId } f
 import { preview } from './preview'
 import { forgetDevice } from './push'
 
-export type Access = 'loading' | 'signed-out' | 'none' | 'inactive' | 'offline' | 'ok'
+export type Access = 'loading' | 'signed-out' | 'none' | 'again' | 'inactive' | 'offline' | 'ok'
 interface Session { access: Access; user: User | null; me: WithId<StaffUser> | null; retry: () => void }
 const SessionContext = createContext<Session>({ access: 'loading', user: null, me: null, retry: () => {} })
 export const useSession = () => useContext(SessionContext)

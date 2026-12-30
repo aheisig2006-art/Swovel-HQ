@@ -9,6 +9,9 @@ const { closingActions } = await import('../../functions/src/closing')
 const { demoActions } = await import('../../functions/src/demo')
 const { runTick } = await import('../../functions/src/tick')
 const { businessDate, zonedToMs } = await import('../../shared/dates')
+const { holdSignIn, takeSignIn, clearOldSignIns } = await import('../../functions/src/signin')
+const { getAuth } = await import('firebase-admin/auth')
+const { clearAccounts, googleAccount } = await import('./accounts')
 type Action = import('../../functions/src/core').Action
 
 const LA = 'America/Los_Angeles', WEEK = '2027-01-04', URM = `${WEEK}_urm`
@@ -16,13 +19,14 @@ const actions: Record<string, Action> = { ...peopleActions, ...stockActions, ...
 /** Same path the deployed function takes: check the role, then run. */
 const run = async (uid: string, name: string, payload: object = {}) => { const a = actions[name]; return (await a.run(await requireStaff(uid, a.roles), payload)) as Record<string, unknown> }
 const get = async (path: string) => (await db.doc(path).get()).data()!
-const google = (uid: string, email = `${uid}@example.test`, emailVerified = true) => ({ uid, email, emailVerified, name: uid })
+const google = (uid: string, email = `${uid}@example.test`, emailVerified = true) => ({ uid, email, emailVerified, name: uid, google: true })
 const BOOT = 'mgr@example.test'
 
 beforeEach(async () => {
+  await clearAccounts()
   await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-swovel/databases/(default)/documents`, { method: 'DELETE' })
   await claimAccess(google('mgr'), BOOT)
-  for (const [uid, role] of [['sup', 'supervisor'], ['clo', 'closer'], ['clo2', 'closer']]) { await run('mgr', 'inviteStaff', { email: `${uid}@example.test`, name: uid, role }); await claimAccess(google(uid), BOOT) }
+  for (const [uid, role] of [['sup', 'supervisor'], ['clo', 'closer'], ['clo2', 'closer']]) { await googleAccount(uid); await run('mgr', 'inviteStaff', { email: `${uid}@example.test`, name: uid, role }); await claimAccess(google(uid), BOOT) }
   await run('mgr', 'loadDemo')
 })
 
@@ -36,6 +40,7 @@ describe('access', () => {
     expect((await db.collection('suppliers').get()).size).toBe(3)
   })
   it('matches invitations regardless of letter case, and honors cancellation', async () => {
+    await googleAccount('new', 'new.person@example.test')
     await run('mgr', 'inviteStaff', { email: 'New.Person@Example.test', name: 'New', role: 'closer' })
     await run('mgr', 'revokeInvite', { email: 'new.person@example.test' })
     expect(await claimAccess(google('new', 'New.Person@example.test'), BOOT)).toEqual({ access: 'none' })
@@ -54,6 +59,54 @@ describe('access', () => {
     await run('mgr', 'transferOwnership', { uid: 'sup' })
     await run('sup', 'updateStaff', { uid: 'mgr', active: false })
     expect((await get('users/mgr')).active).toBe(false)
+  })
+})
+
+describe('signing in with an emailed link', () => {
+  const link = (uid: string, email: string, emailVerified = true) => ({ uid, email, emailVerified, google: false })
+  const invite = async (email: string) => { await run('mgr', 'inviteStaff', { email, name: 'Pat', role: 'closer' }); return (await get(`invites/${email}`)).uid as string }
+  it('admits an invited, verified person with any email provider', async () => {
+    const uid = await invite('pat@college.test')
+    expect(await claimAccess(link(uid, 'pat@college.test', false), BOOT)).toEqual({ access: 'none' })
+    expect(await claimAccess(link(uid, 'Pat@college.test'), BOOT)).toEqual({ access: 'ok' })
+    expect(await get(`users/${uid}`)).toMatchObject({ role: 'closer', email: 'pat@college.test' })
+    expect(await claimAccess(link('x', 'nobody@college.test'), BOOT)).toEqual({ access: 'none' })
+  })
+  it('never lets an account registered with a password claim an invitation', async () => {
+    const early = await getAuth().createUser({ email: 'pat@college.test', password: 'attacker-chose-this', emailVerified: true })
+    const uid = await invite('pat@college.test')
+    expect(uid).not.toBe(early.uid)
+    await expect(getAuth().getUser(early.uid)).rejects.toThrow()
+    // Holding the address first means nobody can register it afterwards.
+    await expect(getAuth().createUser({ email: 'pat@college.test', password: 'attacker-chose-this' })).rejects.toThrow()
+    expect(await claimAccess(link(early.uid, 'pat@college.test'), BOOT)).toEqual({ access: 'again' })
+    expect(await claimAccess(link(uid, 'pat@college.test'), BOOT)).toEqual({ access: 'ok' })
+  })
+  it('replaces the account for invitations made before accounts were reserved', async () => {
+    await db.doc('invites/old@college.test').set({ email: 'old@college.test', name: 'Old', role: 'closer', status: 'pending' })
+    const early = await getAuth().createUser({ email: 'old@college.test', password: 'attacker-chose-this', emailVerified: true })
+    expect(await claimAccess({ ...link(early.uid, 'old@college.test'), google: true }, BOOT)).toEqual({ access: 'again' })
+    const uid = (await get('invites/old@college.test')).uid as string
+    expect(uid).not.toBe(early.uid)
+    expect(await claimAccess(link(uid, 'old@college.test'), BOOT)).toEqual({ access: 'ok' })
+  })
+  const R = 'r'.repeat(22), OOB = 'o'.repeat(40)
+  it('trades the code for the link, and stops guessing', async () => {
+    await expect(takeSignIn({ request: R, code: '123456' })).rejects.toThrow(/Open the link/)
+    const { code } = await holdSignIn({ request: R, oobCode: OOB })
+    expect(code).toMatch(/^\d{6}$/)
+    expect(await takeSignIn({ request: R, code })).toEqual({ oobCode: OOB })
+    const wrong = code === '000000' ? '000001' : '000000'
+    for (let i = 0; i < 5; i++) await expect(takeSignIn({ request: R, code: wrong })).rejects.toThrow(/does not match/)
+    expect(await holdSignIn({ request: R, oobCode: OOB })).toEqual({ code }) // Reopening gives no extra guesses.
+    await expect(takeSignIn({ request: R, code })).rejects.toThrow(/Too many/)
+    await expect(holdSignIn({ request: '../users/x', oobCode: OOB })).rejects.toThrow()
+  })
+  it('expires codes and clears them away', async () => {
+    const { code } = await holdSignIn({ request: R, oobCode: OOB }, Date.now() - 11 * 60_000)
+    await expect(takeSignIn({ request: R, code })).rejects.toThrow(/Open the link/)
+    await clearOldSignIns(Date.now())
+    expect((await db.collection('signInCodes').get()).size).toBe(0)
   })
 })
 

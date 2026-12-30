@@ -74,7 +74,7 @@ const EXPLAINED = ['FAILED_PRECONDITION', 'PERMISSION_DENIED', 'INVALID_ARGUMENT
  * for an old-style messaging token on every call, which cancels this device's push registration.
  * https://github.com/firebase/firebase-js-sdk/issues/10135
  */
-async function post(action: string, payload: unknown): Promise<unknown> {
+export async function post(action: string, payload: unknown): Promise<unknown> {
   const token = await auth.currentUser?.getIdToken()
   const res = await fetch(apiUrl, { method: 'POST', signal: AbortSignal.timeout(70_000), headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) }, body: JSON.stringify({ data: { action, payload } }) })
   const body = (await res.json()) as { result?: unknown; error?: { status?: string; message?: string } }
