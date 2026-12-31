@@ -10,6 +10,7 @@ import { formatCents, parsePrice } from '../../shared/money'
 import type { ApprovalTier, DayHours, Invite, Role, ShopSettings, StaffUser, Supplier, Weekday } from '../../shared/types'
 import { ROLE_LABEL } from '../../shared/types'
 import { db } from '../lib/firebase'
+import { emailInvite } from '../lib/email-link'
 import { call, save, toast, useBusy, useDocument, useQuery, type WithId } from '../lib/data'
 import { useMe, useShop } from '../lib/context'
 import { download, newId, stamp } from '../lib/format'
@@ -48,19 +49,24 @@ export function People() {
   return (
     <Page title="Employees" back="/more" actions={<Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>Invite</Button>}>
       <Status of={people}><List>{sorted.map((p) => <Row key={p.id} onClick={() => setEdit(p)} title={p.name} sub={p.email} right={p.active ? <Badge tone={p.role === 'manager' ? 'info' : 'mute'}>{owner.data?.ownerUid === p.id ? 'Owner' : ROLE_TEXT[p.role].split(':')[0]}</Badge> : <Badge tone="bad">Deactivated</Badge>} />)}</List></Status>
-      {pending.length > 0 && <section className="space-y-2"><Label>Waiting to join</Label><List>{pending.map((i) => <Row key={i.id} title={i.name} sub={`${i.email} · ${ROLE_LABEL[i.role]}`} right={<Button variant="ghost" disabled={busy} onClick={() => void run(() => call('revokeInvite', { email: i.email }), 'Invitation cancelled')}>Cancel</Button>} />)}</List></section>}
+      {pending.length > 0 && <section className="space-y-2"><Label>Waiting to join</Label><List>{pending.map((i) => <Row key={i.id} title={i.name} sub={`${i.email} · ${ROLE_LABEL[i.role]}`} right={<span className="flex shrink-0"><Button variant="ghost" className="px-2" disabled={busy} onClick={() => void run(() => invite('resendInvite', { email: i.email }), `Invitation sent to ${i.email}`)}>Resend</Button><Button variant="ghost" className="px-2" disabled={busy} onClick={() => void run(() => call('revokeInvite', { email: i.email }), 'Invitation cancelled')}>Cancel</Button></span>} />)}</List></section>}
       {adding && <InviteSheet onClose={() => setAdding(false)} />}
       {edit && <PersonSheet p={edit} self={edit.id === me.id} isOwner={owner.data?.ownerUid === edit.id} iOwn={owner.data?.ownerUid === me.id} onClose={() => setEdit(null)} />}
     </Page>
   )
 }
+/** Saves or renews an invitation, then emails the link that signs the person in. */
+const invite = async (action: 'inviteStaff' | 'resendInvite', payload: { email: string; name?: string; role?: Role }) => {
+  const { token } = await call<{ token: string }>(action, payload)
+  await emailInvite(payload.email.toLowerCase(), token)
+}
 function InviteSheet({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState(''), [email, setEmail] = useState(''), [role, setRole] = useState<Role>('closer')
   const { busy, run } = useBusy()
-  return <Sheet title="Invite someone" onClose={onClose}><form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void run(() => call('inviteStaff', { name, email, role }), `${name} can sign in now`).then((ok) => ok && onClose()) }}>
+  return <Sheet title="Invite someone" onClose={onClose}><form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void run(() => invite('inviteStaff', { name, email: email.trim(), role }), `Invitation sent to ${email.trim()}`).then((ok) => ok && onClose()) }}>
     <TextField label="Name" value={name} onChange={setName} maxLength={80} required /><TextField label="Email" type="email" value={email} onChange={setEmail} required hint="Any email they can open on their phone. It does not have to be Gmail." />
-    <SelectField label="Role" value={role} onChange={setRole} options={roles} /><p className="text-sm text-muted">No email is sent now. Tell them to open <strong className="font-medium text-ink">{location.host}</strong> and sign in with this address.</p>
-    <Button type="submit" variant="primary" big busy={busy} disabled={!name.trim() || !email.trim()}>Invite</Button></form></Sheet>
+    <SelectField label="Role" value={role} onChange={setRole} options={roles} /><p className="text-sm text-muted">They get an email with the subject "Sign in to Swovel HQ". Tapping its link lets them in. It works for 7 days.</p>
+    <Button type="submit" variant="primary" big busy={busy} disabled={!name.trim() || !email.trim()}>Send invitation</Button></form></Sheet>
 }
 function PersonSheet({ p, self, isOwner, iOwn, onClose }: { p: WithId<StaffUser>; self: boolean; isOwner: boolean; iOwn: boolean; onClose: () => void }) {
   const [name, setName] = useState(p.name), [role, setRole] = useState(p.role), [ask, setAsk] = useState<'off' | 'owner' | null>(null)

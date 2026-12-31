@@ -29,9 +29,11 @@ Enforced twice: `firestore.rules` for direct reads and writes, and a role check 
 - Anyone with owner access to the Firebase project can see everything, including private tasks.
 
 ## Signing in
-People sign in with Google or with a link sent to any invited email address. There are no passwords.
-- An iPhone opens emailed links in Safari, which shares nothing with an app on the Home Screen. So the page the link opens shows a 6-digit code to type into the app. If the link opens in the browser that asked for it, that browser signs in directly.
-- A code lasts 10 minutes and allows five wrong guesses. It is kept in `signInCodes`, which the rules hide from every client. The code only hands the emailed link back to the app, and Firebase still checks the link and the address.
+An invitation email signs the person in: they tap its link and nothing else. Google sign-in, or asking for a link with any invited address, also works. There are no passwords and no codes.
+- **Invitation links** carry a secret that works for 7 days on any device, so it survives mail scanners and a second phone. Whoever holds the email can use it, so it should not be forwarded. Cancelling the invitation or deactivating the person ends it. Resend makes a new one.
+- **Installed iPhone apps** share nothing with Safari except the cookies copied at Add to Home Screen (iOS 17.2 and later). Safari therefore keeps a one-use, 30-day secret in the `swovel_pass` cookie, and the new app uses it on first start. Signing out deletes it.
+- **Links someone asks for** sign in the browser that asked. Opened elsewhere, the page asks "Sign in to the app that is waiting?", and after a yes the waiting app signs itself in. This is weaker than typing a code: a stranger could request a link for an employee's address and get in if that employee opened the email and said yes.
+- The secrets are stored as hashes in `signInPasses`, and confirmed links for 10 minutes in `signInRequests`. The rules hide both from every client.
 - Firebase requires its password provider to be on for emailed links, so anyone could register an address with a password of their own. Inviting someone therefore reserves a clean account for that address and replaces any that might carry a password (`prepareAccount` in `functions/src/people.ts`). An invitation can only be claimed through that account, or through one that has only ever used Google.
 
 ## Employee role and files

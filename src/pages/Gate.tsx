@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { GoogleAuthProvider, signInWithCredential, signInWithPopup, signInWithRedirect } from 'firebase/auth'
 import { auth, configured, usingEmulators } from '../lib/firebase'
 import { signOut, useSession } from '../lib/context'
-import { openLink, sendLink, signInError, stopWaiting, useCode as redeemCode, waiting, type Waiting } from '../lib/email-link'
+import { approve, carryOver, openLink, pickUp, sendLink, signInError, stopWaiting, waiting, type Arrival, type Waiting } from '../lib/email-link'
 import { Button, Loading, Notice, TextField } from '../components/ui'
 import { Logo } from '../components/Logo'
 
@@ -24,6 +24,8 @@ function SignIn() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [sent, setSent] = useState(waiting)
+  const [carrying, setCarrying] = useState(carryOver)
+  useEffect(() => { carrying?.catch((e) => { console.warn('Carrying the sign-in over', e); setCarrying(null) }) }, [carrying])
   const go = async () => {
     setBusy(true); setError('')
     const provider = new GoogleAuthProvider()
@@ -35,7 +37,8 @@ function SignIn() {
       if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') setError(code === 'auth/network-request-failed' ? 'No internet connection. Try again when you are online.' : 'Sign-in did not work. Please try again.')
     } finally { setBusy(false) }
   }
-  if (sent) return <EnterCode sent={sent} onBack={() => { stopWaiting(); setSent(null) }} onSent={setSent} />
+  if (carrying) return <Frame><Loading label="Signing you in" /></Frame>
+  if (sent) return <CheckEmail sent={sent} onBack={() => { stopWaiting(); setSent(null) }} onSent={setSent} />
   return (
     <Frame>
       <p className="text-muted">Use the email address your manager invited.</p>
@@ -68,40 +71,44 @@ function EmailForm({ onSent }: { onSent: (w: Waiting) => void }) {
   </form>
 }
 
-function EnterCode({ sent, onBack, onSent }: { sent: Waiting; onBack: () => void; onSent: (w: Waiting) => void }) {
-  const [code, setCode] = useState(''), [resent, setResent] = useState(false)
+function CheckEmail({ sent, onBack, onSent }: { sent: Waiting; onBack: () => void; onSent: (w: Waiting) => void }) {
+  const [resent, setResent] = useState(false), [failed, setFailed] = useState('')
   const { busy, error, run } = useStep()
-  const enter = (typed: string) => {
-    const digits = typed.replace(/\D/g, '').slice(0, 6)
-    setCode(digits)
-    if (digits.length === 6 && digits !== code) submit(digits)
-  }
-  const submit = (digits: string) => void run(() => redeemCode(sent, digits))
+  useEffect(() => {
+    // A missed check is not worth a message: the next one follows in seconds.
+    const look = () => { if (!document.hidden) pickUp(sent).catch((e) => { console.warn('Waiting for the link', e); if ((e as { code?: string }).code) setFailed(signInError(e)) }) }
+    look()
+    const t = setInterval(look, 3000)
+    document.addEventListener('visibilitychange', look)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', look) }
+  }, [sent])
   return (
     <Frame>
-      <div className="space-y-2 text-muted"><h2 className="text-lg font-semibold text-ink">Check your email</h2><p>We sent a link to <strong className="break-all text-ink">{sent.email}</strong>. Open it, then type the 6-digit code it shows you here.</p><p className="text-sm">Not there after a minute? Look in spam or junk.</p></div>
-      <form className="space-y-3 text-left" onSubmit={(e) => { e.preventDefault(); submit(code) }}>
-        <TextField label="6-digit code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={enter} required />
-        <Button type="submit" variant="primary" big busy={busy} disabled={code.length < 6}>Sign in</Button>
-        <Problem text={error} />
-        {resent && !error && <p role="status" className="text-sm text-ok">New email sent. Use the newest one.</p>}
-      </form>
-      <div className="flex flex-col gap-1"><Button variant="ghost" disabled={busy} onClick={() => void run(async () => { setResent(false); onSent(await sendLink(sent.email)); setCode(''); setResent(true) })}>Send a new email</Button><Button variant="ghost" onClick={onBack}>Go back</Button></div>
+      <div className="space-y-2 text-muted"><h2 className="text-lg font-semibold text-ink">Check your email</h2><p>We sent a link to <strong className="break-all text-ink">{sent.email}</strong>. Tap it and you are in.</p><p className="text-sm">Not there after a minute? Look in spam or junk.</p></div>
+      <Problem text={error || failed} />
+      {resent && !error && !failed && <p role="status" className="text-sm text-ok">New email sent. Use the newest one.</p>}
+      <div className="flex flex-col gap-1"><Button variant="ghost" busy={busy} onClick={() => void run(async () => { setResent(false); setFailed(''); onSent(await sendLink(sent.email)); setResent(true) })}>Send a new email</Button><Button variant="ghost" onClick={onBack}>Go back</Button></div>
     </Frame>
   )
 }
 
-/** Where the link in the email lands. It may be a different browser from the one that asked, so it may only show a code. */
-export function EmailLinkPage({ link }: { link: { request: string; oobCode: string } }) {
-  const [code, setCode] = useState(''), [error, setError] = useState('')
-  useEffect(() => { openLink(link).then((c) => (c ? setCode(c) : location.replace('/')), (e) => { console.warn('Sign-in link', e); setError(signInError(e)) }) }, [link])
-  if (error) return <Frame><Notice tone="warn" title="This link did not work">{error}</Notice><Button variant="primary" big onClick={() => location.replace('/')}>Open Swovel HQ</Button></Frame>
-  if (!code) return <Frame><Loading label="Checking your link" /></Frame>
+/** Where the links in our emails land. An invitation signs in right here. A requested link may have opened outside the app that asked for it. */
+export function EmailLinkPage({ link }: { link: Arrival }) {
+  const [state, setState] = useState<'opening' | 'confirm' | 'approved' | { otherAccount: string; invited: string }>('opening')
+  const [failed, setFailed] = useState('')
+  const { busy, error, run } = useStep()
+  const home = () => location.replace('/')
+  useEffect(() => { openLink(link).then((r) => ('signedIn' in r ? home() : setState('confirm' in r ? 'confirm' : r)), (e) => { console.warn('Sign-in link', e); setFailed(signInError(e)) }) }, [link])
+  if (failed) return <Frame><Notice tone="warn" title="This link did not work">{failed}</Notice><Button variant="primary" big onClick={home}>Open Swovel HQ</Button></Frame>
+  if (state === 'opening') return <Frame><Loading label="Signing you in" /></Frame>
+  if (typeof state === 'object') return <Frame><Notice tone="warn" title="Someone else is signed in here">This invitation is for <strong className="break-all">{state.invited}</strong>, but this device is signed in as <strong className="break-all">{state.otherAccount}</strong>. Open the invitation on their own phone.</Notice><Button variant="primary" big onClick={home}>Open Swovel HQ</Button></Frame>
+  if (state === 'approved') return <Frame><Notice tone="ok" title="You are signed in">Go back to the Swovel HQ app. It opens by itself.</Notice></Frame>
   return (
     <Frame>
-      <div className="space-y-3"><p className="text-muted">Your sign-in code</p><p className="text-5xl font-semibold tracking-[0.15em] tabular-nums">{code}</p></div>
-      <p className="text-muted">Go back to Swovel HQ where you asked for this email, and type this code. It works for 10 minutes.</p>
-      <p className="text-sm text-muted">Did not ask to sign in? Close this page, and never give this code to anyone.</p>
+      <p className="text-muted">Sign in to the Swovel HQ app that is waiting for you?</p>
+      <Button variant="primary" big busy={busy} onClick={() => 'request' in link && void run(async () => { await approve(link); setState('approved') })}>Yes, sign me in</Button>
+      <Problem text={error} />
+      <p className="text-sm text-muted">Only say yes if you asked for this email just now. If you did not, close this page.</p>
     </Frame>
   )
 }

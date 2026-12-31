@@ -8,9 +8,10 @@ import { closingActions } from './closing'
 import { connectorActions, handleConnector } from './connector'
 import { action, notificationRef, notify, requireStaff, uidsWithRole, type Action } from './core'
 import { demoActions } from './demo'
+import { passActions, usePass } from './passes'
 import { claimAccess, peopleActions } from './people'
 import { purchasingActions, supplierChanged } from './purchasing'
-import { holdSignIn, takeSignIn } from './signin'
+import { approveSignIn, checkSignIn } from './signin'
 import { stockActions } from './stock'
 import { runTick } from './tick'
 import { z } from 'zod'
@@ -19,7 +20,7 @@ const REGION = 'us-west1'
 const bootstrapEmail = defineString('BOOTSTRAP_MANAGER_EMAIL', { default: '' })
 
 export const actions: Record<string, Action> = {
-  ...peopleActions, ...stockActions, ...purchasingActions, ...closingActions, ...demoActions, ...connectorActions,
+  ...peopleActions, ...passActions, ...stockActions, ...purchasingActions, ...closingActions, ...demoActions, ...connectorActions,
   sendTestNotification: action(['manager'], z.object({}), async (actor) => {
     const key = `test:${Date.now()}`
     await notify([actor.uid], { key, category: 'test', title: 'Test notification', body: 'If you can see this, notifications reach you here.', link: '/notifications' })
@@ -31,9 +32,10 @@ export const actions: Record<string, Action> = {
 export const api = onCall({ region: REGION, maxInstances: 5 }, async (req) => {
   const { action: name, payload } = (req.data ?? {}) as { action?: string; payload?: unknown }
   try {
-    // The only two steps that run before someone is signed in.
-    if (name === 'holdSignIn') return await holdSignIn(payload)
-    if (name === 'takeSignIn') return await takeSignIn(payload)
+    // The only steps that run before someone is signed in.
+    if (name === 'usePass') return await usePass(payload)
+    if (name === 'approveSignIn') return await approveSignIn(payload)
+    if (name === 'checkSignIn') return await checkSignIn(payload)
     if (!req.auth) throw new HttpsError('unauthenticated', 'Please sign in again.')
     if (name === 'claimAccess') {
       const t = req.auth.token

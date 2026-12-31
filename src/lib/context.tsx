@@ -9,6 +9,7 @@ import { auth, db } from './firebase'
 import { call, sync, useDocument, useQuery, watchLeftoverWrites, type WithId } from './data'
 import { preview } from './preview'
 import { forgetDevice } from './push'
+import { dropPass, keepPass } from './email-link'
 
 export type Access = 'loading' | 'signed-out' | 'none' | 'again' | 'inactive' | 'offline' | 'ok'
 interface Session { access: Access; user: User | null; me: WithId<StaffUser> | null; retry: () => void }
@@ -34,6 +35,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [missing, attempt])
 
   const access: Access = user === undefined ? 'loading' : !user ? 'signed-out' : me.data ? (me.data.active ? 'ok' : 'inactive') : (claim ?? 'loading')
+  useEffect(() => { if (access === 'ok') keepPass().catch((e) => console.warn('Install pass', e)) }, [access])
   return <SessionContext value={{ access, user: user ?? null, me: shown, retry: () => setAttempt((n) => n + 1) }}>{children}</SessionContext>
 }
 
@@ -42,6 +44,7 @@ const WIPE = 'swovel-wipe'
 const wipeOfflineCopy = () => clearIndexedDbPersistence(db).then(() => localStorage.removeItem(WIPE), () => undefined)
 /** Signs out and wipes the offline copy, so a shared phone keeps nothing behind. */
 export async function signOut() {
+  dropPass()
   await forgetDevice().catch(() => undefined)
   await fbSignOut(auth)
   // Another open tab can block the wipe. The flag makes the next signed-out start try again.

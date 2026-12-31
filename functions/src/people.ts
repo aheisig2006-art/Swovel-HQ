@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { DEFAULT_PURCHASING, DEFAULT_SHOP, INITIAL_SUPPLIERS } from '../../shared/defaults'
 import type { Invite, StaffUser } from '../../shared/types'
 import { action, audit, db, fail, now } from './core'
+import { createPass } from './passes'
 
 const role = z.enum(['manager', 'supervisor', 'closer', 'employee'])
 const name = z.string().trim().min(1).max(80)
@@ -79,6 +80,14 @@ export const peopleActions = {
       tx.set(db.doc(`invites/${email}`), { email, uid, name: input.name, role: input.role, status: 'pending', createdAt: now() })
       audit(tx, actor, { scope: 'admin', type: 'invite', summary: `Invited ${input.name} as ${ROLE_LABEL[input.role]}` })
     })
+    return createPass(email, 'invite') // The manager's app puts this in the invitation email.
+  }),
+  resendInvite: action(['manager'], z.object({ email: z.string().max(200) }), async (_actor, input) => {
+    const ref = db.doc(`invites/${emailOf(input.email)}`)
+    const inv = (await ref.get()).data() as Invite | undefined
+    if (inv?.status !== 'pending') throw fail('That invitation is no longer open.')
+    await ref.update({ uid: await prepareAccount(inv.email, inv.uid) })
+    return createPass(inv.email, 'invite')
   }),
   revokeInvite: action(['manager'], z.object({ email: z.string().max(200) }), async (actor, { email }) => {
     await db.runTransaction(async (tx) => {
