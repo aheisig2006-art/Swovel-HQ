@@ -187,7 +187,7 @@ current = mgr
 await step('manager sees the result', async () => {
   await go(mgr, '/'); await mgr.getByText('Oat milk is nearly gone').waitFor(); await mgr.getByText('Reported by', { exact: false }).or(mgr.getByText('Casey,')).first().waitFor(); await look(mgr, '16-dashboard')
   if (SHOTS) await mgr.screenshot({ path: `${SHOTS}/16-dashboard-full.png`, fullPage: true })
-  await mgr.getByRole('link', { name: /^Notifications/ }).click(); await mgr.getByRole('main').getByText('Casey finished closing').click(); await mgr.getByText('Broom is missing').waitFor(); await mgr.getByRole('main').getByText('We are out of whole milk').first().waitFor(); await look(mgr, '17-closing-record')
+  await mgr.getByRole('link', { name: /^Notifications/ }).click(); await mgr.getByRole('main').getByText('Casey started closing').waitFor(); await mgr.getByRole('main').getByText('Casey could not finish an item').waitFor(); await mgr.getByRole('main').getByText('Casey finished closing').click(); await mgr.getByText('Broom is missing').waitFor(); await mgr.getByRole('main').getByText('We are out of whole milk').first().waitFor(); await look(mgr, '17-closing-record')
   await go(mgr, '/operations/history'); await mgr.getByRole('link', { name: /Completed with exceptions/ }).waitFor(); await look(mgr, '18-history')
 })
 await step('training and settings', async () => {

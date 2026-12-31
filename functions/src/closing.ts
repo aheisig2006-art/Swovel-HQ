@@ -6,18 +6,46 @@ import { action, audit, db, fail, notify, now, shopSettings, uidsWithRole } from
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
+/** Tells the managers when the closer adds or changes a note on one item, or says it could not be done. */
+export async function itemNoteChanged(date: string, item: string, before: ItemProgress | undefined, after: ItemProgress | undefined) {
+  const text = after?.note.trim()
+  if (!after || !text) return
+  const unable = after.state === 'unable'
+  if (text === before?.note.trim() && (!unable || before.state === 'unable')) return // Only the checkmark changed.
+  const c = (await db.doc(`closings/${date}`).get()).data() as Closing | undefined
+  if (!c?.items[item]) return
+  await notify(await uidsWithRole(['manager']), {
+    key: `closer-item-note:${date}:${item}:${unable}:${text}`, category: 'closer_message', link: `/operations/closing/${date}`,
+    title: unable ? `${c.closerName} could not finish an item` : `${c.closerName} left a note`, body: `${c.items[item].title}: ${text.slice(0, 200)}`,
+  })
+}
+
+/** "Notes for tomorrow" saves while the closer types, so wait for a pause and send the whole note, not pieces of it. */
+const NOTE_SETTLED_MS = 2 * 60_000
+export async function sendSettledNotes(dates: string[], nowMs: number, managers: string[]): Promise<number> {
+  let sent = 0
+  for (const snap of dates.length ? await db.getAll(...dates.map((d) => db.doc(`closings/${d}`))) : []) {
+    const c = snap.data() as Closing | undefined
+    const text = c?.closingNotes.trim()
+    // After sign-off the finish alert has already carried the note.
+    if (!c || !text || c.status !== 'in_progress' || nowMs - snap.updateTime!.toMillis() < NOTE_SETTLED_MS) continue
+    sent += await notify(managers, { key: `closer-notes:${c.date}:${text}`, category: 'closer_message', link: `/operations/closing/${c.date}`, title: `${c.closerName} left a note for tomorrow`, body: text.slice(0, 200) })
+  }
+  return sent
+}
+
 export const closingActions = {
   /** Claims tonight for the caller. One document per business date makes a second claim impossible. */
   startClosing: action(['closer', 'manager'], z.object({}), async (actor) => {
     const shop = await shopSettings()
     const today = businessDate(Date.now(), shop.timezone, shop.dayRolloverHour)
     if (isClosedDay(today, shop)) throw fail('The shop is marked closed today, so there is no checklist.')
-    return db.runTransaction(async (tx) => {
+    await db.runTransaction(async (tx) => {
       const dayRef = db.doc(`closingDays/${today}`)
       const [day, tpl] = await tx.getAll(dayRef, db.doc('closingTemplates/main'))
       if (day.exists) {
         const d = day.data() as ClosingDay
-        if (d.closerUid === actor.uid) return { date: today }
+        if (d.closerUid === actor.uid) return // Safe to retry.
         throw fail(`${d.closerName} already started tonight's close. Ask your manager if that needs to change.`)
       }
       const t = tpl.data() as ChecklistTemplate | undefined
@@ -25,8 +53,9 @@ export const closingActions = {
       if (!t || !Object.keys(items).length) throw fail('The closing checklist has not been set up yet. Please tell your manager.')
       tx.create(dayRef, { date: today, closerUid: actor.uid, closerName: actor.name, status: 'in_progress' })
       tx.create(db.doc(`closings/${today}`), { date: today, closerUid: actor.uid, closerName: actor.name, closerEmail: actor.email, status: 'in_progress', templateVersion: t.version, sampleTemplate: t.demo, items, startedAt: now(), closingNotes: '', notesHandled: false })
-      return { date: today }
     })
+    await notify(await uidsWithRole(['manager']), { key: `closing-start:${today}`, category: 'closing_start', link: `/operations/closing/${today}`, title: `${actor.name} started closing`, body: formatDate(today) })
+    return { date: today }
   }),
 
   submitClosing: action(['closer', 'manager', 'supervisor'], z.object({ date }), async (actor, input) => {
@@ -48,7 +77,7 @@ export const closingActions = {
     })
     if (result) await notify(await uidsWithRole(['manager']), {
       key: `closing:${input.date}`, category: 'closing', link: `/operations/closing/${input.date}`,
-      title: `${actor.name} finished closing`,
+      title: `${actor.name} finished closing`, ...(result.notes && { privateText: 'The close is finished, and the closer left a note' }),
       body: [`${formatDate(input.date)}: ${result.done} of ${result.total} done`, result.unable && `${result.unable} could not be completed`, result.notes && `Notes: ${result.notes.slice(0, 200)}`].filter(Boolean).join('. '),
     })
     return {}

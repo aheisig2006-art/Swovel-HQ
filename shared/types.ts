@@ -333,7 +333,8 @@ export interface TrainingRecord {
 
 export const NOTIFICATION_CATEGORIES = {
   worksheet: 'Weekly accounting worksheet', ordering: 'Supplier ordering reminders', po: 'Missing PO numbers',
-  overdue: 'Overdue orders', lowstock: 'Low-stock reports', closing: 'Closing checklist submitted', closer_message: 'Messages from the closer',
+  overdue: 'Overdue orders', lowstock: 'Low-stock reports', closing_start: 'Closer starts the close', closing: 'Closer finishes the close',
+  closer_message: 'Notes and messages from the closer',
   missed_closing: 'Missing closing checklist', instruction: 'Manager instructions', task: 'My task reminders',
   training: 'Employee training reminders', test: 'Test notifications',
 } as const

@@ -5,7 +5,7 @@ const { db, Timestamp, requireStaff } = await import('../../functions/src/core')
 const { claimAccess, peopleActions } = await import('../../functions/src/people')
 const { stockActions } = await import('../../functions/src/stock')
 const { ensureWeek, purchasingActions, supplierChanged } = await import('../../functions/src/purchasing')
-const { closingActions } = await import('../../functions/src/closing')
+const { closingActions, itemNoteChanged } = await import('../../functions/src/closing')
 const { demoActions } = await import('../../functions/src/demo')
 const { runTick } = await import('../../functions/src/tick')
 const { businessDate, zonedToMs } = await import('../../shared/dates')
@@ -277,6 +277,36 @@ describe('closing', () => {
     expect((await db.collection('notifications').where('category', '==', 'closing').get()).size).toBe(1)
     await db.doc('closingTemplates/main').update({ items: [] })
     expect(Object.keys((await get(`closings/${tonight}`)).items)).toHaveLength(7)
+  })
+  const alerts = async (category: string) => (await db.collection('notifications').where('category', '==', category).get()).docs.map((d) => d.data()).map((n) => [n.uid, n.title, n.body])
+  it('tells only the manager when the close starts, once', async () => {
+    await run('clo', 'startClosing'); await run('clo', 'startClosing')
+    expect(await alerts('closing_start')).toEqual([['mgr', 'clo started closing', expect.any(String)]])
+  })
+  it('tells the manager about a note on an item, but not about checkmarks', async () => {
+    await run('clo', 'startClosing')
+    const title = (await get(`closings/${tonight}`)).items['demo-i1'].title
+    const p = (state: 'todo' | 'done' | 'unable', note = '') => ({ state, note, at: Timestamp.now(), deviceAt: 0, byUid: 'clo' }) as never
+    const change = (before: never | undefined, after: never | undefined) => itemNoteChanged(tonight, 'demo-i1', before, after)
+    await change(undefined, p('done')); await change(p('done', 'Leaking'), p('todo', 'Leaking')); await change(p('done', 'Leaking'), undefined)
+    expect(await alerts('closer_message')).toEqual([])
+    await change(undefined, p('done', 'Leaking')); await change(undefined, p('done', 'Leaking')) // Delivered twice, sent once.
+    expect(await alerts('closer_message')).toEqual([['mgr', 'clo left a note', `${title}: Leaking`]])
+    await change(p('done', 'Leaking'), p('unable', 'Leaking'))
+    expect(await alerts('closer_message')).toContainEqual(['mgr', 'clo could not finish an item', `${title}: Leaking`])
+  })
+  it('sends the note for tomorrow once the closer stops typing', async () => {
+    await run('clo', 'startClosing')
+    const ref = db.doc(`closings/${tonight}`), later = () => Date.now() + 3 * 60_000
+    const sent = async () => (await alerts('closer_message')).map((n) => n[2]).sort()
+    await ref.update({ closingNotes: 'Oat milk' })
+    await runTick(Date.now()); expect(await sent()).toEqual([])
+    await ref.update({ closingNotes: 'Oat milk is low' })
+    await runTick(later()); await runTick(later()); expect(await sent()).toEqual(['Oat milk is low'])
+    await ref.update({ closingNotes: 'Oat milk is low. Lids too' })
+    await runTick(later()); expect(await sent()).toEqual(['Oat milk is low', 'Oat milk is low. Lids too'])
+    await ref.update({ closingNotes: 'Signed off with this', status: 'submitted' }); await db.doc(`closingDays/${tonight}`).update({ status: 'submitted' })
+    await runTick(later()); expect(await sent()).toHaveLength(2)
   })
   it('can be reassigned without losing progress', async () => {
     await run('clo', 'startClosing'); await check('demo-i1')

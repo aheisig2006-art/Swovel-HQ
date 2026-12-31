@@ -3,8 +3,8 @@ import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/firesto
 import { HttpsError, onCall, onRequest } from 'firebase-functions/https'
 import { onSchedule } from 'firebase-functions/scheduler'
 import { logger } from 'firebase-functions'
-import type { Instruction, LowStockReport, Supplier } from '../../shared/types'
-import { closingActions } from './closing'
+import type { Instruction, ItemProgress, LowStockReport, Supplier } from '../../shared/types'
+import { closingActions, itemNoteChanged } from './closing'
 import { connectorActions, handleConnector } from './connector'
 import { action, notificationRef, notify, requireStaff, uidsWithRole, type Action } from './core'
 import { demoActions } from './demo'
@@ -67,6 +67,9 @@ export const reportCreated = onDocumentCreated({ region: REGION, document: 'lowS
 export const instructionCreated = onDocumentCreated({ region: REGION, document: 'instructions/{id}', maxInstances: 2 }, async (event) => {
   const i = event.data?.data() as Instruction | undefined
   if (i?.audience === 'user' && i.targetUid) await notify([i.targetUid], { key: `instruction:${event.params.id}`, category: 'instruction', link: '/', title: 'New note from your manager', body: 'Open Swovel HQ to read it.' })
+})
+export const itemNoteWritten = onDocumentWritten({ region: REGION, document: 'closings/{date}/progress/{item}', maxInstances: 2 }, async (event) => {
+  await itemNoteChanged(event.params.date, event.params.item, event.data?.before.data() as ItemProgress | undefined, event.data?.after.data() as ItemProgress | undefined)
 })
 export const supplierWritten = onDocumentWritten({ region: REGION, document: 'suppliers/{id}', maxInstances: 2 }, async (event) => {
   await supplierChanged(event.params.id, event.data?.before.data() as Supplier | undefined, event.data?.after.data() as Supplier | undefined)
