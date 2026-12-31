@@ -57,9 +57,9 @@ export async function uidsWithRole(roles: Role[]): Promise<string[]> {
 /** Neutral wording for lock screens unless the person opted in to details. */
 const PRIVATE_TEXT: Record<NotificationCategory, string> = {
   worksheet: 'Weekly worksheet reminder', ordering: 'Ordering reminder', po: 'A PO number is needed', overdue: 'An order needs attention', lowstock: 'New low-stock report',
-  closing: 'Closing checklist submitted', closer_message: 'Message from the closer', missed_closing: 'Closing checklist needs attention', instruction: 'New note from your manager', task: 'Task reminder', training: 'Training reminder', test: 'Test notification',
+  closing_start: 'The close has started', closing: 'The close is finished', closer_message: 'New note from the closer', missed_closing: 'Closing checklist needs attention', instruction: 'New note from your manager', task: 'Task reminder', training: 'Training reminder', test: 'Test notification',
 }
-export interface Notice { key: string; category: NotificationCategory; title: string; body: string; link: string }
+export interface Notice { key: string; category: NotificationCategory; title: string; body: string; link: string; privateText?: string }
 
 export const notificationRef = (key: string, uid: string) => db.doc(`notifications/${createHash('sha256').update(`${key}|${uid}`).digest('hex').slice(0, 32)}`)
 /** Writes the in-app notification (once per event per person), then attempts push. */
@@ -85,7 +85,7 @@ async function push(uid: string, n: Notice, id: string): Promise<'sent' | 'none'
     if (prefs.pushOff.includes(n.category)) return 'off'
     if (devices.empty) return 'none'
     // Data-only: the service worker draws the notification, so the wording stays under our control.
-    const data = { id, link: n.link, tag: n.category, title: prefs.showDetails ? n.title : 'Swovel HQ', body: prefs.showDetails ? n.body : PRIVATE_TEXT[n.category] }
+    const data = { id, link: n.link, tag: n.category, title: prefs.showDetails ? n.title : 'Swovel HQ', body: prefs.showDetails ? n.body : n.privateText ?? PRIVATE_TEXT[n.category] }
     const sent = await Promise.all(devices.docs.map(async (d) => {
       try {
         await getMessaging().send({ fid: d.id, data, webpush: { headers: { Urgency: 'high', TTL: '14400' } } })

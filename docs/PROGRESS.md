@@ -21,7 +21,9 @@ Updated 2026-12-29. **Live at https://swovel-hq.web.app** since 2026-12-28 (UTC)
 
 **Update button (2026-12-30):** the button did nothing in a second open window (such as a Chrome tab beside the installed app) once the first window had updated. Fixed and tested in Chromium, not yet deployed. Until a device runs the fixed version, closing every Swovel HQ window and tab and opening the app again also loads the newest version.
 
-Suites: 32 calculation tests, 54 rule, workflow and connector tests, 22 browser journeys, and 4 update checks.
+**Closing alerts (2026-12-31 UTC):** managers are alerted when a closer starts the close, finishes it, messages them, adds a note to an item, or marks one "Unable to complete". "Notes for tomorrow" saves while it is typed, so its alert goes out from the five-minute job once the note has been still for two minutes; signing off sooner puts the note in the finish alert instead. Tested against the emulators, not yet deployed. Adds one function, `itemNoteWritten`.
+
+Suites: 32 calculation tests, 57 rule, workflow and connector tests, 22 browser journeys, and 4 update checks.
 
 ## Outstanding, needs the owner
 1. A push test on each other person's phone (SETUP step 7).

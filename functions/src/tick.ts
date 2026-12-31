@@ -2,6 +2,7 @@ import { addDays, localDate, startOfWeek } from '../../shared/dates'
 import { dueReminders } from '../../shared/reminders'
 import type { ClosingDay, SupplierOrder, Task, TrainingRecord, Week } from '../../shared/types'
 import { allSuppliers, db, notify, purchasingSettings, shopSettings, Timestamp, uidsWithRole } from './core'
+import { sendSettledNotes } from './closing'
 import { ensureWeek } from './purchasing'
 import { clearOldPasses } from './passes'
 import { clearOldSignIns } from './signin'
@@ -33,6 +34,8 @@ export async function runTick(nowMs: number): Promise<number> {
     const [managers, purchasers] = await Promise.all([uidsWithRole(['manager']), uidsWithRole(['manager', 'supervisor'])])
     for (const r of reminders) sent += await notify(r.to === 'managers' ? managers : purchasers, r)
   }
+  const openNights = closings.filter((d) => (d.data() as ClosingDay | undefined)?.status === 'in_progress').map((d) => d.id)
+  if (openNights.length) sent += await sendSettledNotes(openNights, nowMs, await uidsWithRole(['manager']))
   for (const d of dueTasks.docs) {
     const t = d.data() as Task
     if (t.status === 'open') sent += await notify([t.ownerUid], { key: `task:${d.id}:${t.remindAt!.toMillis()}`, category: 'task', title: t.title, body: t.description || 'Task reminder', link: `/tasks/${d.id}` })

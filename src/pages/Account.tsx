@@ -42,7 +42,7 @@ const PUSH_TEXT: Record<PushState, { title: string; body: string; tone: 'ok' | '
   unsupported: { title: 'Not available in this browser', body: 'Everything still shows up under the bell in the app.', tone: 'warn' },
 }
 const FOR: Record<Role, NotificationCategory[]> = {
-  manager: ['ordering', 'overdue', 'po', 'worksheet', 'lowstock', 'closing', 'closer_message', 'missed_closing', 'task', 'training'], supervisor: ['po'], closer: ['instruction'], employee: [],
+  manager: ['ordering', 'overdue', 'po', 'worksheet', 'lowstock', 'closing_start', 'closing', 'closer_message', 'missed_closing', 'task', 'training'], supervisor: ['po'], closer: ['instruction'], employee: [],
 }
 export function Account() {
   const me = useMe()
